@@ -8,7 +8,7 @@ rust = { version = "1.100.1", components = "clippy,rustfmt" }
 CARGO_BUILD_WARNINGS = "deny"
 
 [tasks.loqui]
-file = "git::https://github.com/srnnkls/loqui.git//bin/loqui?ref=5ff3928ce414ec42aef90f5cb76af7ef5f0eed9c"
+file = "git::https://github.com/srnnkls/loqui.git//bin/loqui?ref=main"
 
 [tasks.model]
 description = "Fetch the pinned Model2Vec model for the parity tests"
