@@ -2,6 +2,7 @@
 cargo-deny = "0.22.0"
 "github:facebookincubator/scrut" = "0.4.3"
 "github:srnnkls/henia" = "0.1.0-alpha.36"
+rust = { version = "1.100.1", components = "clippy,rustfmt" }
 
 [env]
 CARGO_BUILD_WARNINGS = "deny"
