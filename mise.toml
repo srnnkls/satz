@@ -7,7 +7,7 @@ cargo-deny = "0.22.0"
 CARGO_BUILD_WARNINGS = "deny"
 
 [tasks.loqui]
-file = "git::https://github.com/srnnkls/loqui.git//bin/loqui?ref=2f3c6e14dcd3b50a143501a64ffe8bfe2704d11e"
+file = "git::https://github.com/srnnkls/loqui.git//bin/loqui?ref=5ff3928ce414ec42aef90f5cb76af7ef5f0eed9c"
 
 [tasks.model]
 description = "Fetch the pinned Model2Vec model for the parity tests"

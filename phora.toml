@@ -1,17 +1,26 @@
+[sources.mq]
+git = "https://github.com/harehare/mq.git"
+allow_symlinks = true
+
 [sources.loqui-common]
 repo = "srnnkls/loqui"
 root = "blueprints/common"
-rev = "2f3c6e14dcd3b50a143501a64ffe8bfe2704d11e"
+rev = "5ff3928ce414ec42aef90f5cb76af7ef5f0eed9c"
 
 [sources.loqui-rust]
 repo = "srnnkls/loqui"
 root = "blueprints/rust"
-rev = "2f3c6e14dcd3b50a143501a64ffe8bfe2704d11e"
+rev = "5ff3928ce414ec42aef90f5cb76af7ef5f0eed9c"
 
 [sources.loqui-rust-release]
 repo = "srnnkls/loqui"
 root = "blueprints/rust-release"
-rev = "2f3c6e14dcd3b50a143501a64ffe8bfe2704d11e"
+rev = "5ff3928ce414ec42aef90f5cb76af7ef5f0eed9c"
+
+[targets.resources]
+path = "resources"
+layout = "by-source"
+sources = ["mq"]
 
 [targets.loqui]
 path = "."
@@ -43,12 +52,3 @@ take = [
 
 [targets.loqui.hooks]
 on_change = ["mise run loqui merge-lints"]
-
-[sources.mq]
-git = "https://github.com/harehare/mq.git"
-allow_symlinks = true
-
-[targets.resources]
-path = "resources"
-layout = "by-source"
-sources = ["mq"]
