@@ -157,8 +157,7 @@ impl Writer {
         let from = item
             .snapshot
             .as_ref()
-            .map(|s| line_prefix(s.source.bytes(), s.start))
-            .unwrap_or_default();
+            .map_or_default(|s| line_prefix(s.source.bytes(), s.start));
         let inner = self::item(item);
         if first.is_empty() && from == rest {
             self.write(inner);

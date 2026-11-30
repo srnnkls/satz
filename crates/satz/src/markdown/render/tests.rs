@@ -148,7 +148,7 @@ fn documents_render_in_each_format() {
 #[test]
 fn markdown_format_quotes_and_escapes_labels() {
     let mut doc = parse("a.md", ":x[y]{a=\"t\\u0085b\" k=\"*_[x]<\"}\n");
-    assert!(doc.render(Markdown).is_empty());
+    assert_eq!(doc.render(Markdown), Vec::new());
     assert_eq!(
         doc.to_string(),
         "**x a=\"t\\u0085b\" k=\"\\*\\_\\[x\\]&lt;\":** y\n"
@@ -195,10 +195,10 @@ fn rendering_keep_is_idempotent() {
         "- :::n{#i .c}\n  ::l[t]{k=\"a b\"}\n  :::\n",
     ] {
         let mut doc = parse("a.md", text);
-        assert!(doc.render(Keep).is_empty());
+        assert_eq!(doc.render(Keep), Vec::new());
         let once = doc.to_string();
         let mut again = parse("a.md", &once);
-        assert!(again.render(Keep).is_empty());
+        assert_eq!(again.render(Keep), Vec::new());
         assert_eq!(again.to_string(), once, "{text:?}");
     }
 }
@@ -225,5 +225,5 @@ fn unwrapping_an_absent_directive_changes_nothing() {
     let mut doc = parse("skill.md", text);
     let head = doc.unwrap_directive("head");
     assert_eq!(doc.to_string(), text);
-    assert!(head.children.is_empty());
+    assert_eq!(head.children, Vec::new());
 }

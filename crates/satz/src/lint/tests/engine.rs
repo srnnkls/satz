@@ -83,7 +83,7 @@ fn outdated() -> Table {
 #[test]
 fn std_examples_pass() {
     let plan = plan(Settings::default());
-    assert!(!plan.examples().is_empty());
+    assert_ne!(plan.examples(), []);
     for example in plan.examples() {
         let outcome = plan
             .run_example(example, &corpus(&[("example.md", &example.text)]))

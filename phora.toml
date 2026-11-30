@@ -1,17 +1,26 @@
+[sources.mq]
+git = "https://github.com/harehare/mq.git"
+allow_symlinks = true
+
 [sources.loqui-common]
 repo = "srnnkls/loqui"
 root = "blueprints/common"
-rev = "2f3c6e14dcd3b50a143501a64ffe8bfe2704d11e"
+rev = "15f3a4cfbfce383ffb5fe7ef3e8d83fbebed3b35"
 
 [sources.loqui-rust]
 repo = "srnnkls/loqui"
 root = "blueprints/rust"
-rev = "2f3c6e14dcd3b50a143501a64ffe8bfe2704d11e"
+rev = "15f3a4cfbfce383ffb5fe7ef3e8d83fbebed3b35"
 
 [sources.loqui-rust-release]
 repo = "srnnkls/loqui"
 root = "blueprints/rust-release"
-rev = "2f3c6e14dcd3b50a143501a64ffe8bfe2704d11e"
+rev = "15f3a4cfbfce383ffb5fe7ef3e8d83fbebed3b35"
+
+[targets.resources]
+path = "resources"
+layout = "by-source"
+sources = ["mq"]
 
 [targets.loqui]
 path = "."
@@ -37,18 +46,10 @@ collapse = false
 take = [
   { "hk.pkl" = ".loqui/hk/rust-release.pkl" },
   { "cliff.toml" = ".loqui/rust-release/cliff.toml" },
+  { "dist/release.yml" = ".loqui/rust-release/release.yml" },
   { "release-plz.yml" = ".github/workflows/release-plz.yml" },
   { "mise.toml" = ".config/mise/conf.d/loqui-rust-release.toml" },
 ]
 
 [targets.loqui.hooks]
 on_change = ["mise run loqui merge-lints"]
-
-[sources.mq]
-git = "https://github.com/harehare/mq.git"
-allow_symlinks = true
-
-[targets.resources]
-path = "resources"
-layout = "by-source"
-sources = ["mq"]

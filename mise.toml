@@ -2,12 +2,13 @@
 cargo-deny = "0.22.0"
 "github:facebookincubator/scrut" = "0.4.3"
 "github:srnnkls/henia" = "0.1.0-alpha.36"
+rust = { version = "1.100.1", components = "clippy,rustfmt" }
 
 [env]
 CARGO_BUILD_WARNINGS = "deny"
 
 [tasks.loqui]
-file = "git::https://github.com/srnnkls/loqui.git//bin/loqui?ref=2f3c6e14dcd3b50a143501a64ffe8bfe2704d11e"
+file = "git::https://github.com/srnnkls/loqui.git//bin/loqui?ref=15f3a4cfbfce383ffb5fe7ef3e8d83fbebed3b35"
 
 [tasks.model]
 description = "Fetch the pinned Model2Vec model for the parity tests"
@@ -30,6 +31,8 @@ shasum -a 256 -c "$DIR.sha256"
 [tasks.cli]
 description = "Check satz's CLI contract on the scrut tests"
 run = '''
+# Git exports GIT_DIR and its kin to hooks; left set, the suites' git commands act on this repository.
+unset $(git rev-parse --local-env-vars)
 cargo build --quiet --package satz-cli
 PATH="$PWD/target/debug:$PATH" scrut test tests/cli
 '''

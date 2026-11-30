@@ -475,7 +475,7 @@ mod tests {
             .entries()
             .into_iter()
             .map(|e| {
-                let index = e.index.map(|i| format!("[{i}]")).unwrap_or_default();
+                let index = e.index.map_or_default(|i| format!("[{i}]"));
                 format!(
                     "{}{index}={} {} L{}:{}",
                     e.key, e.value, e.tag, e.line, e.column
