@@ -134,8 +134,8 @@ inline `directive`, with the name, label and attributes the rule gives it and
 the position of the text it claimed. The `:name[label]` syntax goes first
 where both match. The frontend's `Markdown::document` and
 `Markdown::empty_document` make documents that render its rules;
-`Document::parse` and `Document::new` use the default frontend, which has
-none. See the crate documentation.
+`Document::parse(&source, body)` and `Document::new` use the default
+frontend, which has none. See the crate documentation.
 
 Markup that does not parse becomes a `problem` node under its file, such as an
 unclosed directive or a repeated attribute. Frontmatter that is not valid YAML
@@ -241,7 +241,7 @@ sit under `*` or `+` or inside `(not ...)`.
 ## Grammar
 
 ```
-query    := form* (pattern | "(" "not" pattern ")")+ (group | edit+)?  ; patterns join on shared variables
+query    := form* (pattern | "(" "not" pattern ")")+ group? edit*  ; patterns join on shared variables
 edit     := "(" ("replace" | "insert-before" | "insert-after") @capture "template" ")"
           | "(" "delete" @capture ")"
 form     := "(" "define" "(" name (?variable | @capture)* ")" pattern+ ")"
@@ -265,8 +265,11 @@ key      := ?variable | @capture
 aggregate := "(" "count" (@capture | ?variable) capture? filter? ")"
           | "(" "sum" measure @capture capture? filter? ")"
           | "(" ("min" | "max") (measure @capture | :level @capture | ?variable | @value) capture? filter? ")"
+          | "(" "join" (@capture | ?variable) ("template" "separator"?)? capture? ")"
 measure  := ":words" | ":lines" | ":chars"
 filter   := "(" (">" | ">=" | "<" | "<=") (number | $param) ")"
+template := "text {placeholder} text"  ; "{(" always starts arith
+placeholder := (@capture ("." key)? | ?variable | $param | arith) ("|" name (":" text)?)*
 comment  := ";" to the end of the line
 ```
 
@@ -373,8 +376,9 @@ satz query '(define (reach ?a ?b) (file :path ?a (link :url ?b)))
 
 ## Grouping
 
-`(group ...)` ends a query. It turns the rows into one row per distinct
-combination of keys:
+`(group ...)` follows the patterns, and only [edit forms](#edits) may follow
+it. It turns the rows into one row per distinct combination of keys, in the
+order each combination first appears:
 
 ```console
 $ satz query '(file :path ?f (paragraph) @p) (group ?f (count @p @n) (sum :words @p @words))'
@@ -405,6 +409,15 @@ $ satz query '(file :path ?f (paragraph) @p) (group ?f (count @p @n) (sum :words
   unbound.
 - A filter such as `(>= 3)` or `(< $min)` drops the groups that fail it, and
   those whose result is unbound.
+- `(join @c "template" "separator")` joins the distinct items of a capture or
+  variable into text: nodes in document order, values in the order they first
+  appear. The template renders once per item, and the separator, a line break
+  by default, goes between them. Without a template, an item renders as its
+  node's source or its value. A group without items joins to the empty text.
+- A join template reads its item: the node's keys, `{@c.source}` among them,
+  and the variables that every pattern capturing it binds through a key, or
+  the value of a variable. It also reads group keys and `$params`, and takes
+  no filter.
 - A capture after the aggregate names its result, as in `(count @c @n)`.
   Variables other than the keys are dropped; every capture stays, a value
   capture with the distinct values of its group.
@@ -420,10 +433,25 @@ $ satz query '(file (code :inline false)? @c) @f (group @f (count @c @n))'
 @n  0
 ```
 
+Every distinct URL once, then each file's level-2 titles, one per section:
+
+```console
+$ satz query '(link :url ?u) (group (join ?u "<{?u}>" ", " @urls))'
+@urls  <runbook.md>, <https://example.com/ops>
+$ satz query '(file :path ?f (section :level 2 :title ?t) @s) (group ?f (join @s "{?t}" ", " @titles))'
+?f=docs/guide.md
+@s  3 nodes
+@titles  Install, Usage, Usage
+
+?f=docs/notes.md
+@s  1 node
+@titles  Review
+```
+
 ## Edits
 
-Edit forms end a query instead of `(group ...)`. Each acts on every node a
-capture holds, in every row:
+Edit forms end a query, after `(group ...)` when it has one. Each acts on
+every node a capture holds, in every row:
 
 - `(replace @c "template")` puts the template's text in place of the node.
 - `(delete @c)` removes the node. A node on lines of its own goes with its
@@ -441,9 +469,28 @@ Templates take the placeholders of lint messages (see
 and filters after `|`: `lower`, `upper`, `capitalize`, `trim` and
 `times:TEXT`, which repeats `TEXT` as often as the value counts.
 
+- `{@c.source}` is the node's source as written, the span `replace`
+  replaces: markers, nested markup and line breaks included. A link's source
+  is its label. A file's source is its whole text, and a node no file holds,
+  such as a data row, has none.
+- `{(+ ?l 1)}` computes [arithmetic](#values) over variables, numbers and
+  `$params`, then takes filters, as in
+  `{(+ ?l 1)|times:#}`. A placeholder that starts with `(` is always
+  arithmetic.
+- After `(group ...)`, an edit renders its template once per node of its
+  capture in each grouped row. The template reads the group keys, the
+  aggregate results, `$params` and the edit's own capture.
+
 `satz query` prints the edits as a unified diff, and applies them with
-`--write`, naming each file it wrote. Two edits that touch the same bytes
-are an error, and nothing is written.
+`--write`, naming each file it wrote. An edit that leaves its bytes as they
+are is dropped, so a file it would not change is neither diffed nor written,
+and a run that changes nothing prints `satz: no edits`. Two edits that touch
+the same bytes are an error, and nothing is written.
+
+`--write` edits the text the query read. Before writing any file, it
+compares each one it edits with that text; when a file changed on disk in
+between, it writes none and exits 2 with
+`satz: <file>: changed on disk since it was read; no file written`.
 
 ```console
 $ satz query '(heading :level ?l :text ?t) @h (replace @h "{?l|times:#} {?t|upper}")' --path docs/notes.md
@@ -455,6 +502,66 @@ $ satz query '(heading :level ?l :text ?t) @h (replace @h "{?l|times:#} {?t|uppe
 @@ -5,1 +5,1 @@
 -## Review
 +## REVIEW
+$ satz query '(heading :level ?l :text ?t) @h (replace @h "{(+ ?l 1)|times:#} {?t}")' --path docs/notes.md
+--- docs/notes.md
++++ docs/notes.md
+@@ -1,1 +1,1 @@
+-# Notes
++## Notes
+@@ -5,1 +5,1 @@
+-## Review
++### Review
+```
+
+A move is a delete and an insert of the node's source. `(delete @c)` takes
+the node's line break, so the inserted text brings its own:
+
+````console
+$ satz query '(file (section :title "Install") @old (section :id "usage-1") @end) (delete @old) (insert-after @end "\n\n{@old.source}")'
+--- docs/guide.md
++++ docs/guide.md
+@@ -10,8 +9,0 @@
+-## Install
+-
+-```sh
+-cargo install satz-cli
+-```
+-
+-Run `make release` to ship.
+-
+@@ -33,1 +25,9 @@
+-2. two
++2. two
++
++## Install
++
++```sh
++cargo install satz-cli
++```
++
++Run `make release` to ship.
+````
+
+A grouped edit fills a `:::toc` block with the level-2 sections after it.
+Once `--write` has written the list, a second run prints `satz: no edits`:
+
+```bash
+printf '# Notes\n\n:::toc\n:::\n\n## Setup\n\n## Usage\n' > toc.md
+```
+
+```console
+$ satz query --path toc.md '(file (directive :name "toc") @m (section :level 2 :title ?t :id ?id) @s)
+                            (group @m (join @s "- [{?t}](#{?id})" @toc))
+                            (replace @m ":::toc\n{@toc}\n:::")'
+--- toc.md
++++ toc.md
+@@ -3,2 +3,4 @@
+-:::toc
+-:::
++:::toc
++- [Setup](#setup)
++- [Usage](#usage)
++:::
 ```
 
 ## Rejected queries
@@ -489,7 +596,23 @@ It rejects:
 - `(group ...)` inside a pattern, `sum` over a variable, and an aggregate
   `:key` other than those above;
 - an unknown type, or a key its type does not take;
-- a `--sort` name that no pattern binds or that `(group ...)` drops.
+- a `join` template that reads what its item does not determine, and a
+  `join` with a filter;
+- an expression in a placeholder that reads an unbound variable or names an
+  operator other than `+`, `-`, `*` and `/`;
+- after `(group ...)`, an edit template that reads a variable other than a
+  group key, or a capture other than its own, a key or an aggregate result;
+- a `--sort` name that no pattern binds or that `(group ...)` drops;
+- `--raw` naming no capture of the query, and `--raw` beside `--json`,
+  `--text`, `--count` or edits.
+
+```console
+$ satz query '(heading :level ?l) @h (group @h) (replace @h "{?l|times:#}")'
+satz: the edit template reads ?l, which the group drops
+  (heading :level ?l) @h (group @h) (replace @h "{?l|times:#}")
+                                                 ^
+  read a group key, an aggregate output, a $param or @h
+```
 
 ## Regular expressions
 
@@ -516,16 +639,21 @@ lines, and a first line longer than 80 characters is cut with `…`.
 - `--text` prints each node's whole text after its line.
 - `--json` prints rows keyed by capture; a node is an object of `address`,
   `type`, `attrs`, `lines` and `text`, and a value capture a string, or a
-  number for scores and aggregates.
+  number for scores and the numeric aggregates.
 - `--count` prints the number of rows.
+- `--raw @name` prints, row by row, each value of a value capture or the
+  source of each node of a node capture as written, each followed by a line
+  break.
 - `--limit N` keeps the first N rows and says on stderr how many it left out.
 
 The output flags exclude each other.
 
-A value capture prints as `@name  value`. A grouped row prints its variable
-keys on one line, as `?l=2`, then its captures: each node of a key capture as
-above, every other node capture as `@c  N nodes` (or `N matches` for an
-unnamed pattern), and each value capture and aggregate as `@n  4`. `--text`
+A value capture prints as `@name  value`. A `join` result is text, never a
+number: `1.10` stays `1.10`, and the lines after its first follow as
+written. A grouped row prints its variable keys on one line, as `?l=2`, then
+its captures: each node of a key capture as above, every other node capture
+as `@c  N nodes` (or `N matches` for an unnamed pattern), and each value
+capture and aggregate as `@n  4`. `--text`
 prints every node of every capture. `--json` adds each variable of a row
 under a `"?name"` key. `--count` counts the groups.
 
@@ -549,6 +677,27 @@ $ satz query '(paragraph :words ?w) @p' --sort '-?w' --limit 2
 @p  docs/notes.md#review  L7  paragraph  Inspect every changed function and report each concrete failure with enough con…
 satz: 2 of 10 rows shown
 ```
+
+`--raw` extracts a section verbatim, or prints generated text, such as an
+index line per file:
+
+````console
+$ satz query '(section :title "Install") @s' --raw @s
+## Install
+
+```sh
+cargo install satz-cli
+```
+
+Run `make release` to ship.
+$ satz query '(file :path ?f (heading :level 1 :text ?t) @h) (group ?f (join @h "- [{?t}]({?f})" @line))' --raw @line
+- [Guide](docs/guide.md)
+- [Notes](docs/notes.md)
+- [Notes](toc.md)
+$ satz query '(link :url ?u) (group (join ?u @urls))' --raw @urls
+runbook.md
+https://example.com/ops
+````
 
 Rows go to stdout. A query that matches nothing prints `[]` under `--json`,
 and otherwise `satz: no matches` on stderr; it still exits 0. A query the

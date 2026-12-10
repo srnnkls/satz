@@ -332,3 +332,96 @@ satz: *--raw* (glob)
 * (glob*)
 [2]
 ```
+
+## Recipes
+
+The recipes of the docs run over `recipes/`.
+
+```scrut
+$ mkdir recipes && printf '# Guide\n\n:::toc\n:::\n\n## Install\n\nRun [it](https://a.example).\n\n## Deprecated\n\nSee [a](https://a.example) and [b](https://b.example).\n\n## Appendix\n\nMore.\n' > recipes/guide.md && printf '# Notes\n\nSee [b](https://b.example).\n' > recipes/notes.md
+```
+
+A grouped edit fills the `:::toc` block with the level-2 sections after it, in document order (AC-4).
+
+```scrut
+$ satz query --path recipes/guide.md '(file (directive :name "toc") @m (section :level 2 :title ?t :id ?id) @s) (group @m (join @s "- [{?t}](#{?id})" @toc)) (replace @m ":::toc\n{@toc}\n:::")' --write
+edited recipes/guide.md
+```
+
+```scrut
+$ head -8 recipes/guide.md
+# Guide
+
+:::toc
+- [Install](#install)
+- [Deprecated](#deprecated)
+- [Appendix](#appendix)
+:::
+
+```
+
+A second run prints no diff and writes no file.
+
+```scrut
+$ satz query --path recipes/guide.md '(file (directive :name "toc") @m (section :level 2 :title ?t :id ?id) @s) (group @m (join @s "- [{?t}](#{?id})" @toc)) (replace @m ":::toc\n{@toc}\n:::")' 2>&1
+satz: no edits
+```
+
+```scrut
+$ satz query --path recipes/guide.md '(file (directive :name "toc") @m (section :level 2 :title ?t :id ?id) @s) (group @m (join @s "- [{?t}](#{?id})" @toc)) (replace @m ":::toc\n{@toc}\n:::")' --write 2>&1
+satz: no edits
+```
+
+A move deletes a section and inserts its source after another.
+
+```scrut
+$ satz query --path recipes/guide.md '(file (section :title "Deprecated") @old (section :title "Appendix") @end) (delete @old) (insert-after @end "\n\n{@old.source}")' --write && cat recipes/guide.md
+edited recipes/guide.md
+# Guide
+
+:::toc
+- [Install](#install)
+- [Deprecated](#deprecated)
+- [Appendix](#appendix)
+:::
+
+## Install
+
+Run [it](https://a.example).
+
+## Appendix
+
+More.
+
+## Deprecated
+
+See [a](https://a.example) and [b](https://b.example).
+```
+
+`--raw` extracts a section verbatim (AC-8).
+
+```scrut
+$ satz query --path recipes/guide.md '(section :title "Install") @s' --raw @s
+## Install
+
+Run [it](https://a.example).
+```
+
+Every distinct link URL, once, in the order it first appears: the TOC's anchors, then the two URLs that two links each point to.
+
+```scrut
+$ satz query --path recipes '(link :url ?u) (group (join ?u @urls))' --raw @urls
+#install
+#deprecated
+#appendix
+https://a.example
+https://b.example
+```
+
+An index line per file: `?f` is a group key, `?t` an attribute of the item.
+
+```scrut
+$ satz query --path recipes '(file :path ?f (heading :level 1 :text ?t) @h) (group ?f (join @h "- [{?t}]({?f})" @line))' --raw @line
+- [Guide](recipes/guide.md)
+- [Notes](recipes/notes.md)
+```

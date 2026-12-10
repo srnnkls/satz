@@ -67,7 +67,7 @@ tasks:
     files: ["crates/satz-cli/src/query.rs", "tests/cli/query.md"]
   - id: SQT-010
     content: "Docs and CLI recipes: docs/query.md (Edits, Grouping, Output with join printing as text, Grammar, Rejected queries) and docs/lint.md (Rule keys, source shadowing a source attribute) cover source, expressions, join, grouped edits, preflighted writes and --raw; scrut recipes for TOC (second run without diff), move, extract, URLs and index in tests/cli (AC-4, AC-8, AC-10, AC-11, AC-14)"
-    status: pending
+    status: done
     active_form: "Documenting sq-transform"
     domain: rust
     depends_on: [SQT-008, SQT-009]
@@ -76,7 +76,7 @@ tasks:
 meta:
   created: 2026-12-02
   last_updated: 2026-12-03
-  progress: 9/10
+  progress: 10/10
 
 phases:
   - name: Foundation

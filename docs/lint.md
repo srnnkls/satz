@@ -273,7 +273,7 @@ joins each banned title with the headings that repeat it.
 | Key | Meaning |
 |---|---|
 | `:severity` | `warning` (default) or `error` |
-| `:message` | text with `{@c}` (path:line), `{@c.line}`, `{@c.column}`, `{@c.text}`, `{@c.lines}`, `{@c.KEY}`, a value capture `{@n}`, `{@n.percent}` or `{@n.3}`, `{?var}`, `{$param}` and `{shared}` |
+| `:message` | text with `{@c}` (path:line), `{@c.line}`, `{@c.column}`, `{@c.text}`, `{@c.lines}`, `{@c.source}`, `{@c.KEY}`, a value capture `{@n}`, `{@n.percent}` or `{@n.3}`, `{?var}`, `{$param}`, an expression `{(+ ?l 1)}` and `{shared}` |
 | `:at @a @b` | location: the first of these captures that matched; else the query's first capture |
 | `:related @c ...` | related location, chosen the same way |
 | `:focus ?var` | moves the location to the variable's first occurrence in the node's text, matched case-insensitively as `:contains` matches |
@@ -282,14 +282,25 @@ joins each banned title with the headings that repeat it.
 | `:shared @a @b` | fills `shared_phrases` and `{shared}` with up to five shared phrases |
 
 A `{?var}` counts as a use of the variable, and rows that print different
-values stay separate findings. Placeholders take the filters of
-[edit templates](query.md#edits), as in `{?t|lower}`.
+values stay separate findings. Placeholders take the filters and expressions
+of [edit templates](query.md#edits), as in `{?t|lower}`, and a
+[`join`](query.md#grouping) result prints as `{@n}`.
+
+`source` is a built-in key, as `text`, `line`, `column` and `lines` are:
+`{@c.source}` is the node's source as written, even on a node with an
+attribute named `source`. A message that printed such an attribute as
+`{@c.source}` reads it through a variable instead, as
+`(directive :source ?s) @c` with `{?s}`.
 
 ### Fixes
 
 A rule whose query ends in [edit forms](query.md#edits) fixes what it
 finds. `satz lint --fix` reports the findings, then applies the edits of
-every rule that found something and names each file it wrote on stderr:
+every rule that found something and names each file it wrote on stderr.
+It applies the edits of every row behind a finding, also of rows whose
+findings print as one. As `satz query --write` does, it drops edits that
+change nothing and writes no file when any of them changed on disk since it
+was read:
 
 ````md
 ## shouting-heading
@@ -330,6 +341,18 @@ A file holds at most `max-code` code blocks.
 
 Grouped rows feed `:at`, `:related`, `{@n}` and `{?var}` unchanged, and a
 collected capture such as `@c` locates at its first node.
+
+A grouped rule may fix too. This one fills a `:::toc` block with the level-2
+sections after it:
+
+```sq
+(rule toc :message "table of contents"
+  (file
+    (directive :name "toc") @m
+    (section :level 2 :title ?t :id ?id) @s)
+  (group @m (join @s "- [{?t}](#{?id})" @toc))
+  (replace @m ":::toc\n{@toc}\n:::"))
+```
 
 ### Table rules
 
