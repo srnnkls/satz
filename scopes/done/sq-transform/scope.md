@@ -1,6 +1,6 @@
 ---
 created: 2026-12-02
-status: active
+status: done
 issue_type: Feature
 ---
 

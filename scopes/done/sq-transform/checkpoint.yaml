@@ -2,7 +2,7 @@ checkpoint:
   scope_name: sq-transform
   scope_path: scopes/active/sq-transform
   branch: feat/sq-transform
-  last_commit: f3f2d6a
+  last_commit: 7e00cb8
   updated_at: 2026-12-10T10:48:00Z
   batch:
     number: 4
