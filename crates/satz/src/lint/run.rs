@@ -20,7 +20,7 @@ const SHARED_PHRASES: usize = 5;
 impl Plan {
     /// Runs the selected rules that settings leave enabled over `corpus`,
     /// returning their findings ordered by file, line, column, rule and
-    /// message, without repeats.
+    /// message, without repeats; a finding keeps the fixes of its repeats.
     ///
     /// A rule's own params and data override the environment's. Rules
     /// comparing texts under a semantic model run only when the settings
@@ -71,7 +71,13 @@ impl Plan {
             .map(|(_, diagnostic)| diagnostic)
             .collect();
         found.sort_by(|a, b| order(a).cmp(&order(b)));
-        found.dedup_by(|a, b| order(a) == order(b));
+        found.dedup_by(|a, b| {
+            let same = order(a) == order(b);
+            if same {
+                b.fixes.append(&mut a.fixes);
+            }
+            same
+        });
         Ok(found)
     }
 

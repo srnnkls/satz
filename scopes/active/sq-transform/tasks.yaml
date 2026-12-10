@@ -53,7 +53,7 @@ tasks:
     files: ["crates/satz/src/query/group.rs", "crates/satz/src/query/rows.rs", "crates/satz/src/query/check.rs", "crates/satz/src/template.rs", "crates/satz/src/lint/module.rs", "crates/satz/src/query/tests.rs"]
   - id: SQT-008
     content: "Edits after (group …): reader accepts edit forms after a group; each edit renders once per target node; reader rejects a grouped edit template reading a variable other than a group key or a capture other than its target, a key or an aggregate output, in queries and rule fixes; lint deduplication keeps one diagnostic per key and the changes of every merged row (FR-4, FR-7, FR-9, TR-3, AD-6, AD-11, AC-4, AC-7, AC-10, AC-13, AC-14)"
-    status: pending
+    status: done
     active_form: "Allowing edits on grouped rows"
     domain: rust
     depends_on: [SQT-007]
@@ -76,7 +76,7 @@ tasks:
 meta:
   created: 2026-12-02
   last_updated: 2026-12-03
-  progress: 8/10
+  progress: 9/10
 
 phases:
   - name: Foundation

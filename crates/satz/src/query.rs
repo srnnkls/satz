@@ -549,6 +549,8 @@ pub(crate) struct EditForm {
     capture: String,
     template: String,
     pos: usize,
+    /// Where the template's text starts.
+    at: usize,
 }
 
 impl Query {
@@ -626,8 +628,9 @@ impl Query {
     }
 
     /// The changes the query's edits make at the nodes `rows` capture in
-    /// `tree`, their templates filled from each row and `params`. Nodes
-    /// without a position in their file are left alone.
+    /// `tree`, their templates filled from each row and `params`, and after
+    /// `(group …)` once per target node. Nodes without a position in their
+    /// file are left alone.
     ///
     /// # Errors
     /// Returns [`RunError::TooLong`] when a template's `times` filter
@@ -646,7 +649,11 @@ impl Query {
                 else {
                     continue;
                 };
-                let text = template::render(&edit.template, row, tree, params)?;
+                let shared = if self.group.is_some() {
+                    None
+                } else {
+                    Some(template::render(&edit.template, row, tree, params)?)
+                };
                 for hit in hits {
                     let Hit::Node(id) = hit else { continue };
                     let Some(node) = tree.get(*id) else { continue };
@@ -659,10 +666,19 @@ impl Query {
                         Action::InsertAfter => span.end..span.end,
                         _ => span,
                     };
+                    let text = if let Some(text) = &shared {
+                        text.clone()
+                    } else {
+                        let mut target = row.clone();
+                        target
+                            .captures
+                            .insert(edit.capture.clone(), Capture::Nodes(vec![hit.clone()]));
+                        template::render(&edit.template, &target, tree, params)?
+                    };
                     changes.push(Change::new(
                         Arc::clone(origin.source()),
                         span,
-                        text.clone(),
+                        text,
                         edit.action,
                     ));
                 }

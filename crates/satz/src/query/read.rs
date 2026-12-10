@@ -214,12 +214,15 @@ impl<'s> Reader<'s> {
         if head.text == "group" {
             let open = self.next();
             self.next();
-            if group.is_some() || !edits.is_empty() {
-                return Err(ReadError::syntax(
-                    open.pos,
-                    "a query takes one (group ...) and no edits with it",
-                )
-                .with_hint("list every key and aggregate in one (group ...)"));
+            if group.is_some() {
+                return Err(ReadError::syntax(open.pos, "a query takes one (group ...)")
+                    .with_hint("list every key and aggregate in one (group ...)"));
+            }
+            if !edits.is_empty() {
+                return Err(
+                    ReadError::syntax(open.pos, "(group ...) precedes the edits")
+                        .with_hint("move the (group ...) before the edits"),
+                );
             }
             *group = Some(self.group(&open)?);
             return Ok(true);
@@ -227,14 +230,8 @@ impl<'s> Reader<'s> {
         let Some(action) = Action::from_symbol(&head.text) else {
             return Ok(false);
         };
-        let open = self.next();
         self.next();
-        if group.is_some() {
-            return Err(
-                ReadError::syntax(open.pos, "a grouped query makes no edits")
-                    .with_hint("drop the (group ...) or the edit"),
-            );
-        }
+        self.next();
         let capture = self.next();
         if capture.kind != Kind::Capture {
             return Err(unexpected(
@@ -266,6 +263,7 @@ impl<'s> Reader<'s> {
             capture: capture.text,
             template,
             pos: capture.pos,
+            at,
         });
         Ok(true)
     }
