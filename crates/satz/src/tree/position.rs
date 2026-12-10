@@ -165,60 +165,73 @@ pub enum OriginError {
     },
 }
 
-/// Where a node comes from: its file and its position in that file's source.
+/// Where a node comes from: the source it was parsed from and its position
+/// in that source's text.
 ///
 /// Every position satz reports reads the origin; a node's own
 /// [`Node::position`](super::Node::position) stays relative to the parsed text.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct Origin {
-    file: Arc<str>,
+    source: Arc<Source>,
     position: Option<Position>,
 }
 
-/// An origin that names no file.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
-#[error("origin names no file")]
-pub struct EmptyFile;
-
 impl Origin {
-    /// An origin in `file`, with no position for nodes that span the whole
-    /// file.
+    /// An origin in `source` at `position`, with no position for nodes that
+    /// span the whole source.
     ///
     /// # Errors
-    /// Returns [`EmptyFile`] when `file` is empty.
-    pub fn new(file: impl Into<Arc<str>>, position: Option<Position>) -> Result<Self, EmptyFile> {
-        let file = file.into();
-        if file.is_empty() {
-            return Err(EmptyFile);
+    /// Returns [`OriginError::OutOfRange`] when the position's span ends past
+    /// the text, and [`OriginError::SplitChar`] when it starts or ends inside
+    /// a character.
+    pub fn new(source: Arc<Source>, position: Option<Position>) -> Result<Self, OriginError> {
+        if let Some(at) = &position {
+            let span = at.span();
+            let text = source.text();
+            if span.end > text.len() {
+                return Err(OriginError::OutOfRange {
+                    file: source.name().to_owned(),
+                    span,
+                });
+            }
+            if !text.is_char_boundary(span.start) || !text.is_char_boundary(span.end) {
+                return Err(OriginError::SplitChar {
+                    file: source.name().to_owned(),
+                    span,
+                });
+            }
         }
-        Ok(Self { file, position })
+        Ok(Self { source, position })
     }
 
-    /// An origin in `file`, or in `-` when `file` is empty, as for text a
-    /// frontend parses without a name.
-    pub(crate) fn named(file: &Arc<str>, position: Option<Position>) -> Self {
-        let file = if file.is_empty() {
-            Arc::from("-")
-        } else {
-            Arc::clone(file)
-        };
-        Self { file, position }
+    /// An origin in `source` at `position`, or over the whole source when
+    /// `position` does not index it.
+    pub(crate) fn within(source: &Arc<Source>, position: Option<Position>) -> Self {
+        Self::new(Arc::clone(source), position).unwrap_or_else(|_| Self {
+            source: Arc::clone(source),
+            position: None,
+        })
     }
 
-    /// The file, as the caller named it.
+    /// The file, as its source names it.
     #[must_use]
     pub fn file(&self) -> &str {
-        &self.file
+        self.source.name()
     }
 
-    /// An origin in the same file at `position`; the file name is shared,
-    /// not copied.
+    /// The source the position indexes, shared with the file's other nodes.
     #[must_use]
-    pub fn with_position(&self, position: Option<Position>) -> Self {
-        Self {
-            file: Arc::clone(&self.file),
-            position,
-        }
+    pub fn source(&self) -> &Arc<Source> {
+        &self.source
+    }
+
+    /// An origin in the same source at `position`; the source is shared,
+    /// not copied.
+    ///
+    /// # Errors
+    /// Returns [`OriginError`] as [`Origin::new`] does.
+    pub fn with_position(&self, position: Option<Position>) -> Result<Self, OriginError> {
+        Self::new(Arc::clone(&self.source), position)
     }
 
     /// The position in the source, absent for a whole-file node.
@@ -237,8 +250,8 @@ impl Origin {
 impl fmt::Display for Origin {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match &self.position {
-            Some(at) => write!(f, "{}:{}:{}", self.file, at.line(), at.column()),
-            None => f.write_str(&self.file),
+            Some(at) => write!(f, "{}:{}:{}", self.file(), at.line(), at.column()),
+            None => f.write_str(self.file()),
         }
     }
 }
@@ -272,15 +285,41 @@ mod tests {
     }
 
     #[test]
-    fn origin_requires_a_file_and_prints_its_location() {
-        assert_eq!(Origin::new("", None), Err(EmptyFile));
-        let origin =
-            Origin::new("docs/a.md", Some(Position::new(0..3, 14..=14, 2).unwrap())).unwrap();
+    fn source_origin_rejects_spans_off_its_text() {
+        let source = Arc::new(Source::new("a.md", "é"));
+        let at = |span: Range<usize>| Some(Position::new(span, 1..=1, 1).unwrap());
+        assert_eq!(
+            Origin::new(Arc::clone(&source), at(1..2)),
+            Err(OriginError::SplitChar {
+                file: "a.md".to_owned(),
+                span: 1..2,
+            })
+        );
+        assert_eq!(
+            Origin::new(Arc::clone(&source), at(0..3)),
+            Err(OriginError::OutOfRange {
+                file: "a.md".to_owned(),
+                span: 0..3,
+            })
+        );
+        let whole = Origin::new(Arc::clone(&source), at(0..2)).unwrap();
+        assert_eq!(whole.file(), "a.md");
+        assert!(matches!(
+            whole.with_position(at(1..2)),
+            Err(OriginError::SplitChar { .. })
+        ));
+    }
+
+    #[test]
+    fn origin_prints_its_location() {
+        let source = Arc::new(Source::new("docs/a.md", "# A\n"));
+        let origin = Origin::new(
+            Arc::clone(&source),
+            Some(Position::new(0..3, 14..=14, 2).unwrap()),
+        )
+        .unwrap();
         assert_eq!(origin.line(), Some(14));
         assert_eq!(origin.to_string(), "docs/a.md:14:2");
-        assert_eq!(
-            Origin::new("docs/a.md", None).unwrap().to_string(),
-            "docs/a.md"
-        );
+        assert_eq!(Origin::new(source, None).unwrap().to_string(), "docs/a.md");
     }
 }

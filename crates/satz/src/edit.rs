@@ -3,6 +3,7 @@
 //! holding the nodes they capture, applied to a file's text or previewed as
 //! a unified diff.
 
+use std::collections::BTreeMap;
 use std::fmt::Write as _;
 use std::ops::Range;
 use std::sync::Arc;
@@ -39,34 +40,34 @@ impl Action {
 /// One change to a file: `text` in place of the byte `span`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Change {
-    file: String,
+    source: Arc<Source>,
     span: Range<usize>,
     text: String,
     action: Action,
 }
 
 impl Change {
-    /// The change `action` makes at `span` of `file`; an insert's span is
-    /// the empty span where its text goes.
+    /// The change `action` makes at `span` of `source`; an insert's span
+    /// is the empty span where its text goes.
     #[must_use]
     pub fn new(
-        file: impl Into<String>,
+        source: Arc<Source>,
         span: Range<usize>,
         text: impl Into<String>,
         action: Action,
     ) -> Self {
         Self {
-            file: file.into(),
+            source,
             span,
             text: text.into(),
             action,
         }
     }
 
-    /// The file, as its origin names it.
+    /// The file, as its source names it.
     #[must_use]
     pub fn file(&self) -> &str {
-        &self.file
+        self.source.name()
     }
 
     /// The byte span replaced.
@@ -133,10 +134,30 @@ pub struct Rewrite {
 /// # Errors
 /// Returns [`EditError::ConflictingSources`] when changes to one file read
 /// two different texts, and the [`EditError`] [`apply`] would.
-#[expect(clippy::todo, reason = "planning needs the source each change carries")]
 pub fn plan(changes: &[Change]) -> Result<Vec<Rewrite>, EditError> {
-    let _ = changes;
-    todo!()
+    let mut by_file: BTreeMap<&str, (&Arc<Source>, Vec<Change>)> = BTreeMap::new();
+    for change in changes {
+        let (source, group) = by_file
+            .entry(change.file())
+            .or_insert_with(|| (&change.source, Vec::new()));
+        if !Arc::ptr_eq(source, &change.source) && source.text() != change.source.text() {
+            return Err(EditError::ConflictingSources {
+                file: change.file().to_owned(),
+            });
+        }
+        group.push(change.clone());
+    }
+    let mut rewrites = Vec::with_capacity(by_file.len());
+    for (source, group) in by_file.into_values() {
+        let text = apply(source.text(), &group)?;
+        if text != source.text() {
+            rewrites.push(Rewrite {
+                source: Arc::clone(source),
+                text,
+            });
+        }
+    }
+    Ok(rewrites)
 }
 
 /// `text` with `changes` applied; repeated changes apply once, and inserts
@@ -215,8 +236,9 @@ pub fn diff(file: &str, text: &str, changes: &[Change]) -> Result<String, EditEr
     Ok(out)
 }
 
-/// The changes deduplicated, ordered, checked against `text`, with each
-/// deletion widened to its lines.
+/// The changes deduplicated, ordered, checked against `text`, without
+/// those replacing bytes with the same bytes, and with each deletion widened
+/// to its lines.
 fn resolve(text: &str, changes: &[Change]) -> Result<Vec<Change>, EditError> {
     let mut resolved: Vec<Change> = Vec::with_capacity(changes.len());
     for change in changes {
@@ -226,9 +248,12 @@ fn resolve(text: &str, changes: &[Change]) -> Result<Vec<Change>, EditError> {
             || !text.is_char_boundary(span.end)
         {
             return Err(EditError::OutOfRange {
-                file: change.file.clone(),
+                file: change.file().to_owned(),
                 span: span.clone(),
             });
+        }
+        if text[span.clone()] == change.text {
+            continue;
         }
         let mut change = change.clone();
         if change.action == Action::Delete {
@@ -243,7 +268,7 @@ fn resolve(text: &str, changes: &[Change]) -> Result<Vec<Change>, EditError> {
         let (a, b) = (&pair[0], &pair[1]);
         if b.span.start < a.span.end {
             return Err(EditError::Overlap {
-                file: b.file.clone(),
+                file: b.file().to_owned(),
                 first: a.span.clone(),
                 second: b.span.clone(),
             });
@@ -297,7 +322,7 @@ mod tests {
     use super::*;
 
     fn change(span: Range<usize>, text: &str, action: Action) -> Change {
-        Change::new("a.md", span, text, action)
+        Change::new(Arc::new(Source::new("a.md", "")), span, text, action)
     }
 
     #[test]

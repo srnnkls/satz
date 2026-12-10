@@ -7,6 +7,7 @@ use crate::lint::*;
 use crate::markdown::Markdown;
 use crate::query::{self, CORPUS, Environment, ReadErrorKind, Table, Value};
 use crate::similarity::{Embed, EmbedError};
+use crate::tree::Source;
 
 fn id(id: &str) -> RuleId {
     RuleId::new(id).unwrap()
@@ -35,7 +36,7 @@ fn module(path: &str, text: &str) -> Layer {
 fn corpus(files: &[(&str, &str)]) -> Corpus {
     let markdown = Markdown::new();
     let trees = files.iter().map(|&(path, text)| {
-        let mut tree = markdown.parse(path, text);
+        let mut tree = markdown.parse(&Arc::new(Source::new(path, text)));
         let root = tree.root().id();
         let file = tree.node_mut(root).unwrap();
         file.attrs.insert("path".to_owned(), path.to_owned());

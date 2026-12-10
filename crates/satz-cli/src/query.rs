@@ -103,7 +103,7 @@ pub(crate) fn run(args: &Args, config: &Source, out: &mut impl Write) -> Result<
         let changes = query
             .changes(&rows, &corpus.tree, &corpus.environment.params)
             .map_err(|error| Failure::chain(&error))?;
-        if edits::emit(changes, args.write, out)? == 0 {
+        if edits::emit(&changes, args.write, out)? == 0 {
             eprintln!("satz: no edits");
         }
         return Ok(Status::Clean);

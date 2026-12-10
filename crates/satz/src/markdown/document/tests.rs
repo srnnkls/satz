@@ -1,7 +1,9 @@
 use super::super::testing::{find, item, parse};
 use super::super::{Call, Document, Markdown};
 use crate::frontend::Frontend as _;
-use crate::tree::Position;
+use std::sync::Arc;
+
+use crate::tree::{Position, Source};
 
 #[test]
 fn grafted_subtree_keeps_origin_and_expansion() {
@@ -44,7 +46,7 @@ fn parse_owns_its_source() {
 #[test]
 fn parse_agrees_with_the_tree_on_blocks() {
     let text = "A\n\n---\n\n- a\n\n> q\n\n<div>\nx\n</div>\n\n```\nc\n```\n";
-    let tree = Markdown::new().parse("doc.md", text);
+    let tree = Markdown::new().parse(&Arc::new(Source::new("doc.md", text)));
     let doc = parse("doc.md", text);
     let blocks: Vec<_> = tree
         .root()
@@ -58,7 +60,7 @@ fn parse_agrees_with_the_tree_on_blocks() {
 #[test]
 fn unclosed_empty_directive_in_an_item() {
     let text = "- :::note\nb\n  :::\n";
-    let parsed = Document::parse("doc.md", text);
+    let parsed = Document::parse(&Arc::new(Source::new("doc.md", text)), 0);
     assert!(
         parsed
             .problems
@@ -78,7 +80,12 @@ fn edge_inputs_are_written_verbatim() {
         "#\n",
         "# a ##\n\nb\n",
     ] {
-        assert_eq!(Document::parse("doc.md", text).value.to_string(), text);
+        assert_eq!(
+            Document::parse(&Arc::new(Source::new("doc.md", text)), 0)
+                .value
+                .to_string(),
+            text
+        );
     }
 }
 
@@ -104,13 +111,21 @@ fn partly_stripped_tabs_are_written_verbatim() {
         "- a\n\n \t:::d\n \tin\n \t:::\n- b\n",
         "- a\r\n \t}\r\n- b\r\n",
     ] {
-        assert_eq!(Document::parse("doc.md", text).value.to_string(), text);
+        assert_eq!(
+            Document::parse(&Arc::new(Source::new("doc.md", text)), 0)
+                .value
+                .to_string(),
+            text
+        );
     }
 }
 
 #[test]
 fn problems_name_their_source_position() {
-    let parsed = Document::parse("doc.md", "intro\n\n:x[a]{k=1 k=2}\n");
+    let parsed = Document::parse(
+        &Arc::new(Source::new("doc.md", "intro\n\n:x[a]{k=1 k=2}\n")),
+        0,
+    );
     let problems: Vec<_> = parsed.problems.iter().map(ToString::to_string).collect();
     assert_eq!(
         problems,

@@ -302,7 +302,9 @@ fn focus(origin: &Origin, text: &str, value: &str) -> Origin {
         line..=position.end_line().max(line),
         column,
     )
-    .map_or_else(|_| origin.clone(), |at| origin.with_position(Some(at)))
+    .ok()
+    .and_then(|at| origin.with_position(Some(at)).ok())
+    .unwrap_or_else(|| origin.clone())
 }
 
 /// The byte offset of the first place in `text` that matches `value` char by

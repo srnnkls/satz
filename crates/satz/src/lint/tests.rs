@@ -79,7 +79,7 @@ fn read_dir_collects_markdown_with_relative_paths() {
 #[test]
 fn diagnostics_point_at_origins() {
     let at = Origin::new(
-        "a.md",
+        Arc::new(Source::new("a.md", "# A.\n")),
         Some(crate::tree::Position::new(0..5, 14..=14, 1).unwrap()),
     )
     .unwrap();

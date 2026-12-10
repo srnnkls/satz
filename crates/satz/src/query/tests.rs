@@ -49,7 +49,8 @@ struct Corpus {
 
 impl Corpus {
     fn new(skills: &[(&str, &[(&str, &str)])], links: &[(&str, &[&str])]) -> Self {
-        let origin = || Origin::new("corpus", None).unwrap();
+        let corpus = Arc::new(crate::tree::Source::new("corpus", ""));
+        let origin = || Origin::new(Arc::clone(&corpus), None).unwrap();
         let mut tree = Tree::new(Node::new(CORPUS, origin()));
         let root = tree.root().id();
         let mut env = Environment::new(UNIX_EPOCH);
@@ -64,7 +65,10 @@ impl Corpus {
                     continue;
                 };
                 let file = tree
-                    .graft(skill, Markdown::new().parse(path, text))
+                    .graft(
+                        skill,
+                        Markdown::new().parse(&Arc::new(crate::tree::Source::new(path, text))),
+                    )
                     .unwrap();
                 let node = tree.node_mut(file).unwrap();
                 node.attrs.insert("path".to_owned(), path.to_owned());
@@ -1544,7 +1548,10 @@ fn top_level_repeat_hint() {
 
 #[test]
 fn submatches_bind_variables() {
-    let tree = Markdown::new().parse("a.md", "Use `$review`, `@scout`, `plain` and `$git`.\n");
+    let tree = Markdown::new().parse(&Arc::new(crate::tree::Source::new(
+        "a.md",
+        "Use `$review`, `@scout`, `plain` and `$git`.\n",
+    )));
     let source = r#"
 (define (sigiled @r ?sigil ?name) (code :ticks 1 :matches /^(?<sigil>[$@])(?<name>[a-z]+)$/) @r)
 (rule all :message "{?s}{?n}" (sigiled @r ?s ?n))
@@ -1691,7 +1698,7 @@ fn core_schema_rejects_the_unit_a_caller_registers() {
 
 #[test]
 fn a_caller_file_key_stays_an_attribute() {
-    let mut tree = Markdown::new().parse("docs/a.md", "# A\n");
+    let mut tree = Markdown::new().parse(&Arc::new(crate::tree::Source::new("docs/a.md", "# A\n")));
     let root = tree.root().id();
     tree.node_mut(root)
         .unwrap()
@@ -1720,7 +1727,7 @@ fn a_caller_file_key_stays_an_attribute() {
 #[test]
 fn positions_and_lines_read_origins() {
     let text = "---\ntitle: Parity guide\ntags: [query, tree]\nversion: 3\n---\n\n# Guide\n\nIntro.\n\n## Install\n\nA second install section with a longer paragraph that spans\ntwo source lines.\n";
-    let tree = Markdown::new().parse("docs/guide.md", text);
+    let tree = Markdown::new().parse(&Arc::new(crate::tree::Source::new("docs/guide.md", text)));
     let query = Query::read(
         "(section :position ?p @pos :lines ?l @lines) @s",
         &schema(),
@@ -1762,7 +1769,10 @@ fn runs_share_one_tree_across_threads() {
 
 #[test]
 fn regexps_follow_the_regex_crate() {
-    let tree = Markdown::new().parse("a.md", "Digits ٣ here.\n\nWord café.\n\nPlain x.\n");
+    let tree = Markdown::new().parse(&Arc::new(crate::tree::Source::new(
+        "a.md",
+        "Digits ٣ here.\n\nWord café.\n\nPlain x.\n",
+    )));
     let env = Environment::new(UNIX_EPOCH);
     let count = |query: &str| {
         Query::read(query, &Schema::core(), None)
@@ -1890,7 +1900,7 @@ fn values_print_like_henia() {
 
 fn files(docs: &[(&str, &str)]) -> Tree {
     let trees = docs.iter().map(|(file, text)| {
-        let mut tree = Markdown::new().parse(file, text);
+        let mut tree = Markdown::new().parse(&Arc::new(crate::tree::Source::new(*file, *text)));
         let root = tree.root().id();
         if let Some(node) = tree.node_mut(root) {
             node.attrs.insert("path".to_owned(), (*file).to_owned());
@@ -2164,5 +2174,92 @@ fn edit_templates_name_only_known_variables_and_params() {
     assert!(
         param.is_err() || param.unwrap().run(&tree, &env).is_err(),
         "an unset $tilte must not blank the heading"
+    );
+}
+
+#[test]
+fn source_placeholder_renders_node_bytes() {
+    let text = "---\ntitle: T\n---\n\n# Doc\n\n## Target\n\nStays.\n\n## Move\n\n- Moved *item*.\n";
+    assert_eq!(
+        edited(
+            text,
+            r#"(file (heading :text "Target") @t (section :title "Move") @s) (delete @s) (insert-after @t "\n\n{@s.source}")"#
+        ),
+        "---\ntitle: T\n---\n\n# Doc\n\n## Target\n\n## Move\n\n- Moved *item*.\n\nStays.\n"
+    );
+
+    let file = "---\ntitle: T\n---\n\n# A\n";
+    let tree = files(&[("a.md", file)]);
+    let mut env = Environment::new(UNIX_EPOCH);
+    env.data = BTreeMap::from([("paths".to_owned(), Table::List(vec!["a.md".to_owned()]))]);
+    let query = Query::read(
+        r#"(file :path ?p (heading) @h) @f (row :table "paths" :value ?p) @r (insert-after @h "[{@f.source}|{@r.source}]")"#,
+        &Schema::core(),
+        None,
+    )
+    .unwrap();
+    let rows = query.run(&tree, &env).unwrap();
+    let changes = query.changes(&rows, &tree, &env.params).unwrap();
+    assert_eq!(
+        crate::edit::apply(file, &changes).unwrap(),
+        "---\ntitle: T\n---\n\n# A[---\ntitle: T\n---\n\n# A\n|]\n",
+        "a file renders its whole text, a data row nothing"
+    );
+}
+
+#[test]
+fn source_is_shared_by_every_node_of_a_file() {
+    let text =
+        "---\ntitle: Parity guide\ntags: [query, tree]\nversion: 3\n---\n\n# Guide\n\nIntro.\n";
+    let source = Arc::new(crate::tree::Source::new("docs/guide.md", text));
+    let tree = Markdown::new().parse(&source);
+    let root = tree.root();
+    for node in std::iter::once(root).chain(root.descendants()) {
+        let origin = &node.node().origin;
+        let held: &crate::tree::Source = origin.source();
+        assert!(
+            std::ptr::eq(held, Arc::as_ptr(&source)),
+            "{} holds a copy of the file's source",
+            node.node().kind
+        );
+        assert_eq!(origin.file(), "docs/guide.md");
+    }
+    let heading = root
+        .descendants()
+        .find(|n| n.node().kind == "heading")
+        .unwrap();
+    let at = heading.node().origin.position().unwrap();
+    assert_eq!(
+        (at.span(), at.line(), at.end_line(), at.column()),
+        (60..67, 7, 7, 3)
+    );
+}
+
+#[test]
+fn plan_rewrites_each_changed_file_once_against_its_source() {
+    let env = Environment::new(UNIX_EPOCH);
+    let changes = |tree: &Tree, source: &str| {
+        let query = Query::read(source, &Schema::core(), None).unwrap();
+        let rows = query.run(tree, &env).unwrap();
+        query.changes(&rows, tree, &env.params).unwrap()
+    };
+    let tree = files(&[("a.md", "# One\n"), ("b.md", "# Two\n\n# Three\n")]);
+    let rewrites =
+        crate::edit::plan(&changes(&tree, r##"(heading) @h (replace @h "# One")"##)).unwrap();
+    let got: Vec<(&str, &str, &str)> = rewrites
+        .iter()
+        .map(|r| (r.source.name(), r.source.text(), r.text.as_str()))
+        .collect();
+    assert_eq!(got, [("b.md", "# Two\n\n# Three\n", "# One\n\n# One\n")]);
+
+    let replace = r##"(heading) @h (replace @h "# Z")"##;
+    let mut stale = changes(&files(&[("a.md", "# A\n")]), replace);
+    stale.extend(changes(&files(&[("a.md", "# B\n")]), replace));
+    assert!(
+        matches!(
+            crate::edit::plan(&stale),
+            Err(crate::edit::EditError::ConflictingSources { file }) if file == "a.md"
+        ),
+        "two texts of a.md must not merge into one rewrite"
     );
 }

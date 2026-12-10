@@ -3,7 +3,7 @@
 use std::sync::Arc;
 
 use crate::frontend::Frontend;
-use crate::tree::{Node, Origin, Position, Tree};
+use crate::tree::{Node, Origin, Position, Source, Tree};
 
 /// Reads any text as paragraphs, each a run of non-blank lines. It claims no
 /// extension; a registry names it as the fallback for files no other
@@ -20,15 +20,15 @@ impl Frontend for Plain {
         &[]
     }
 
-    fn parse(&self, file: &str, text: &str) -> Tree {
-        let file: Arc<str> = Arc::from(file);
-        let mut root = Node::new("file", Origin::named(&file, None));
+    fn parse(&self, source: &Arc<Source>) -> Tree {
+        let text = source.text();
+        let mut root = Node::new("file", Origin::within(source, None));
         text.clone_into(&mut root.body);
         let mut tree = Tree::new(root);
         let root = tree.root().id();
         for span in Paragraphs::new(text) {
             let position = position(text, span);
-            let mut node = Node::new("paragraph", Origin::named(&file, position.clone()));
+            let mut node = Node::new("paragraph", Origin::within(source, position.clone()));
             text[position.as_ref().map_or(0..0, Position::span)]
                 .trim_end_matches('\n')
                 .clone_into(&mut node.text);
@@ -94,7 +94,7 @@ mod tests {
 
     fn paragraphs(text: &str) -> Vec<String> {
         Plain
-            .parse("notes.txt", text)
+            .parse(&Arc::new(Source::new("notes.txt", text)))
             .root()
             .children()
             .map(|p| {
@@ -125,7 +125,7 @@ mod tests {
 
     #[test]
     fn the_file_holds_the_whole_text_as_its_body() {
-        let tree = Plain.parse("notes.txt", "a\n\nb\n");
+        let tree = Plain.parse(&Arc::new(Source::new("notes.txt", "a\n\nb\n")));
         let file = tree.root().node();
         assert_eq!(file.body, "a\n\nb\n");
         assert_eq!(file.text, "");

@@ -13,6 +13,7 @@ use std::sync::Arc;
 use ignore::WalkBuilder;
 use satz::markdown::Markdown;
 use satz::plain::Plain;
+use satz::tree::Source;
 use satz::{Frontend, Frontends, Tree};
 
 use crate::failure::{self, Failure};
@@ -106,7 +107,8 @@ fn parse(path: &Path, frontend: &dyn Frontend) -> Option<Tree> {
             return None;
         }
     };
-    let mut tree = frontend.parse(&display, &String::from_utf8_lossy(&bytes));
+    let source = Source::new(display.as_ref(), String::from_utf8_lossy(&bytes));
+    let mut tree = frontend.parse(&Arc::new(source));
     let root = tree.root().id();
     if let Some(file) = tree.node_mut(root) {
         file.attrs.insert("path".to_owned(), display.into_owned());

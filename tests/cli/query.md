@@ -251,3 +251,48 @@ A `times` count too large to repeat is an error.
 $ printf '# 18446744073709551615\n' > count.md && satz query --path count.md '(heading :text ?v) @h (replace @h "{?v|times:##}")' 2>/dev/null
 [2]
 ```
+
+A change that replaces bytes with the same bytes is dropped: the diff and `--write` leave out `same/a.md`, whose heading already reads `# One`.
+
+```scrut
+$ mkdir same && printf '# One\n' > same/a.md && printf '# Two\n' > same/b.md
+```
+
+```scrut
+$ satz query --path same '(heading) @h (replace @h "# One")'
+--- same/b.md
++++ same/b.md
+@@ -1,1 +1,1 @@
+-# Two
++# One
+```
+
+```scrut
+$ satz query --path same '(heading) @h (replace @h "# One")' --write
+edited same/b.md
+```
+
+A second run changes no byte, so it writes no file.
+
+```scrut
+$ satz query --path same '(heading) @h (replace @h "# One")' --write 2>&1
+satz: no edits
+```
+
+`--write` compares every edited file with the text the query read before writing any. Reading the pipe `stale/hold.md` waits until `stale/b.md` is rewritten behind satz's back, after satz read it: the run fails naming `stale/b.md`, and neither file takes the edit.
+
+```scrut
+$ mkdir stale && printf '# One\n' > stale/a.md && printf '# Two\n' > stale/b.md && mkfifo stale/hold.md
+```
+
+```scrut
+$ (exec 3>stale/hold.md; printf '# Changed\n' > stale/b.md; printf 'hold\n' >&3) & satz query --path stale/a.md --path stale/b.md --path stale/hold.md '(heading) @h (replace @h "# X")' --write 2>&1
+satz: *stale/b.md* (glob)
+[2]
+```
+
+```scrut
+$ cat stale/a.md stale/b.md
+# One
+# Changed
+```

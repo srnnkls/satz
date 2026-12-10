@@ -25,7 +25,7 @@ use crate::edit::Change;
 use crate::query::{
     self, CORPUS, Environment, ParamKind, Query, ReadError, Schema, Table, TableKind, Value,
 };
-use crate::tree::{Node, Origin, Tree, TreeError};
+use crate::tree::{Node, Origin, Source, Tree, TreeError};
 
 /// A rule id: non-empty, without whitespace, such as `duplicate-heading`.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -665,7 +665,7 @@ impl Corpus {
         files: impl IntoIterator<Item = Tree>,
         environment: Environment,
     ) -> Result<Self, TreeError> {
-        let root = Origin::named(&Arc::from(CORPUS), None);
+        let root = Origin::within(&Arc::new(Source::new(CORPUS, "")), None);
         let mut tree = Tree::new(Node::new(CORPUS, root));
         let id = tree.root().id();
         for file in files {

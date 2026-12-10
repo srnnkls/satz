@@ -16,7 +16,7 @@ use super::document::{count_lines, line_prefix, line_start, lossy};
 use super::parse::Parsers;
 use super::write::{self, unprefix};
 use super::{Document, Item, Problem, RenderFormat};
-use crate::tree::{Origin, Position};
+use crate::tree::{Origin, Position, Source};
 
 /// The inline parser directive labels are read with: paragraphs of inline
 /// Markdown, no other blocks.
@@ -84,8 +84,8 @@ pub(super) fn unwrap(doc: &mut Document, name: &str) -> Document {
     head.parsers = Arc::clone(&doc.parsers);
     let text = inners.join("\n");
     if !text.is_empty() {
-        let origin = Origin::named(
-            &Arc::from(doc.file.as_str()),
+        let origin = Origin::within(
+            &Arc::new(Source::new(doc.file.as_str(), "")),
             Position::new(0..0, 1..=1, 1).ok(),
         );
         let mut item = Item::new("text", origin);
@@ -153,16 +153,17 @@ fn relocate(item: &Item, text: &str, fault: &Fault) -> Problem {
     let column = at.map_or(1, Position::column) + to_u32(column);
     let start = item.snapshot.as_ref().map_or_else(
         || at.map_or(0, |p| p.span().start),
-        |p| offset_of(p.source.bytes(), line, column),
+        |_| offset_of(item.origin.source().text().as_bytes(), line, column),
     );
     let message = match fault.id {
         Some(id) => format!("{id}: {}", fault.message),
         None => fault.message.clone(),
     };
     Problem {
-        origin: item
-            .origin
-            .with_position(Position::new(start..start, line..=line, column).ok()),
+        origin: Origin::within(
+            item.origin.source(),
+            Position::new(start..start, line..=line, column).ok(),
+        ),
         message,
     }
 }

@@ -1,5 +1,8 @@
+use std::sync::Arc;
+
 use super::super::testing::parse;
 use super::super::{Document, RenderFormat};
+use crate::tree::Source;
 use RenderFormat::{Keep, Markdown, Xml};
 
 /// henia's rendered documents: name, source, format and output.
@@ -173,7 +176,11 @@ fn invalid_markup_is_located_in_the_source() {
         "::x{a=}",
         "::x{k=1 k=2 bad=}",
     ] {
-        let mut doc = Document::parse("skill.md", &format!("intro\n\n{text}\n")).value;
+        let mut doc = Document::parse(
+            &Arc::new(Source::new("skill.md", format!("intro\n\n{text}\n"))),
+            0,
+        )
+        .value;
         let problems = doc.render(Xml);
         assert!(!problems.is_empty(), "{text:?}");
         for problem in &problems {
@@ -184,7 +191,11 @@ fn invalid_markup_is_located_in_the_source() {
 
 #[test]
 fn every_failing_block_is_reported_in_source_order() {
-    let mut doc = Document::parse("a.md", ":x[y]{a=}\n\nfine\n\n:z[w]{b=}\n").value;
+    let mut doc = Document::parse(
+        &Arc::new(Source::new("a.md", ":x[y]{a=}\n\nfine\n\n:z[w]{b=}\n")),
+        0,
+    )
+    .value;
     let lines: Vec<_> = doc.render(Xml).iter().map(|p| p.origin.line()).collect();
     assert_eq!(lines, [Some(1), Some(5)]);
 }

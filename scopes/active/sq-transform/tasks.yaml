@@ -25,14 +25,14 @@ tasks:
     files: ["hk.pkl", "Cargo.toml"]
   - id: SQT-004
     content: "Sources in origins, migrated in one buildable step: Origin holds Arc<Source> with checked positions (Origin::new and with_position return OriginError, EmptyFile removed); Frontend::parse(&Arc<Source>) for markdown, plain and the test frontends; Markdown::document, Document::parse and Frontmatter::parse take the file's source and a body offset, so document origins use file offsets; Document::new, empty_document and directive unwrapping hold a source of their own; corpus root and data rows take an empty source named as today; every Origin producer and parse caller migrated, the set `rg -n 'Origin::(new|named)|with_position\\(|Frontmatter::parse\\(|\\.document\\(|Document::parse\\(|empty_document\\(|\\.parse\\(&' crates` lists (lint header, load, run and tests, CLI lint, doctests); satz-cli decodes each file into one Arc<Source>; NodeRef::source and {@c.source}; Origin::file and positions unchanged, parity green (FR-1, TR-1, AD-1, AD-2, AD-3, AD-10, AD-12, AD-13, AC-1, AC-2, AC-15, INV-5)"
-    status: pending
+    status: done
     active_form: "Moving sources into origins"
     domain: rust
     depends_on: [SQT-003]
     files: ["crates/satz/src/tree.rs", "crates/satz/src/tree/", "crates/satz/src/frontend.rs", "crates/satz/src/markdown.rs", "crates/satz/src/markdown/", "crates/satz/src/plain.rs", "crates/satz/src/query/view.rs", "crates/satz/src/lint.rs", "crates/satz/src/lint/load.rs", "crates/satz/src/lint/header.rs", "crates/satz/src/lint/run.rs", "crates/satz/src/lint/tests.rs", "crates/satz/src/lint/tests/", "crates/satz/src/lib.rs", "crates/satz/src/template.rs", "crates/satz/src/query/tests.rs", "crates/satz-cli/src/input.rs", "crates/satz-cli/src/lint.rs"]
   - id: SQT-005
     content: "Preflighted writes: Change carries its node's Arc<Source> (Query::changes, lint fixes); edit::plan rejects two texts under one name, drops changes that replace bytes with the same bytes and returns one Rewrite per changed file; satz query --write and satz lint --fix compare every planned file's disk bytes with its source before writing any, then write each through a temporary file and a rename; the diff reads the source and omits unchanged files (FR-6, FR-8, AD-4, AC-9, INV-4)"
-    status: pending
+    status: done
     active_form: "Planning edits against sources"
     domain: rust
     depends_on: [SQT-004]
@@ -76,7 +76,7 @@ tasks:
 meta:
   created: 2026-12-02
   last_updated: 2026-12-03
-  progress: 3/10
+  progress: 5/10
 
 phases:
   - name: Foundation

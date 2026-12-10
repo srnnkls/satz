@@ -6,7 +6,7 @@ use saphyr_parser::{Event, Parser, ScalarStyle, Span, Tag};
 
 use super::yaml::{self, Value};
 use super::{Parsed, Problem};
-use crate::tree::{Origin, Position};
+use crate::tree::{Origin, Position, Source};
 
 /// One frontmatter scalar: the value of a key, or an element of a list value.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -46,15 +46,16 @@ pub struct Frontmatter {
 }
 
 impl Frontmatter {
-    /// Splits the frontmatter off `text` of `file`, if it opens with one. An
+    /// Splits the frontmatter off `source`, if it opens with one. An
     /// unclosed block or YAML that does not read as a mapping is a problem
     /// on line 1.
     #[must_use]
-    pub fn parse(file: &str, text: &str) -> Parsed<Option<Self>> {
+    pub fn parse(source: &Arc<Source>) -> Parsed<Option<Self>> {
+        let text = source.text();
         let problem = |message: String| Parsed {
             value: None,
             problems: vec![Problem {
-                origin: Origin::named(&Arc::from(file), Position::new(0..0, 1..=1, 1).ok()),
+                origin: Origin::within(source, Position::new(0..0, 1..=1, 1).ok()),
                 message,
             }],
         };
@@ -458,14 +459,18 @@ fn alias_name(header: &str, span: Span) -> String {
 mod tests {
     use super::*;
 
+    fn source(text: &str) -> Arc<Source> {
+        Arc::new(Source::new("a.md", text))
+    }
+
     fn parse(text: &str) -> Frontmatter {
-        let parsed = Frontmatter::parse("a.md", text);
+        let parsed = Frontmatter::parse(&source(text));
         assert_eq!(parsed.problems, []);
         parsed.value.unwrap()
     }
 
     fn problem(text: &str) -> String {
-        let parsed = Frontmatter::parse("a.md", text);
+        let parsed = Frontmatter::parse(&source(text));
         assert_eq!(parsed.value, None);
         parsed.problems.into_iter().next().unwrap().message
     }
@@ -554,7 +559,7 @@ ref: *a
 
     #[test]
     fn files_without_a_fence_have_no_frontmatter() {
-        let parsed = Frontmatter::parse("a.md", "# Title\n---\n");
+        let parsed = Frontmatter::parse(&source("# Title\n---\n"));
         assert_eq!(parsed.value, None);
         assert_eq!(parsed.problems, []);
     }

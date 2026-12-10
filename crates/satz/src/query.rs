@@ -657,7 +657,12 @@ impl Query {
                         Action::InsertAfter => span.end..span.end,
                         _ => span,
                     };
-                    changes.push(Change::new(origin.file(), span, text.clone(), edit.action));
+                    changes.push(Change::new(
+                        Arc::clone(origin.source()),
+                        span,
+                        text.clone(),
+                        edit.action,
+                    ));
                 }
             }
         }

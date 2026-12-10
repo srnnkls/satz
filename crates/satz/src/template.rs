@@ -221,9 +221,10 @@ fn format(value: &Value, spec: Option<&str>) -> String {
 }
 
 /// A captured node's `key`: its location `file:line` without one, its
-/// `line`, `column`, trimmed `text` or `lines` read from its origin, or an
-/// attribute.
+/// `line`, `column`, trimmed `text`, `lines` or `source` read from its
+/// origin, or an attribute.
 fn field(node: NodeRef<'_>, key: Option<&str>) -> String {
+    let source = node.source();
     let node = node.node();
     let position = node.origin.position();
     let line = position.map_or(1, Position::line);
@@ -233,6 +234,7 @@ fn field(node: NodeRef<'_>, key: Option<&str>) -> String {
         Some("column") => position.map_or(1, Position::column).to_string(),
         Some("text") => node.text.trim().to_owned(),
         Some("lines") => query::lines(node).to_string(),
+        Some("source") => source.to_owned(),
         Some(key) => node.attrs.get(key).cloned().unwrap_or_default(),
     }
 }

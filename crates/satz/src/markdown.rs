@@ -26,7 +26,7 @@ pub use parse::Markdown;
 
 use self::document::{MARKDOWN, Snapshot};
 use self::parse::Parsers;
-use crate::tree::Origin;
+use crate::tree::{Origin, Source};
 
 /// An extra inline syntax of a [`Markdown`] frontend: the text it claims
 /// reads as the inline directive `:name[label]{attrs}` would.
@@ -268,12 +268,13 @@ impl Document {
         }
     }
 
-    /// Parses the Markdown body `text` of `file` into an editable document;
-    /// frontmatter is the caller's to strip. Malformed directives are
-    /// problems, and the document holds what was read.
+    /// Parses the Markdown body of `source` starting at byte `body` into an
+    /// editable document whose origins index `source`; frontmatter is the
+    /// caller's to skip. Malformed directives are problems, and the
+    /// document holds what was read.
     #[must_use]
-    pub fn parse(file: &str, text: &str) -> Parsed<Self> {
-        document::parse(&MARKDOWN, file, text)
+    pub fn parse(source: &Arc<Source>, body: usize) -> Parsed<Self> {
+        document::parse(&MARKDOWN, source, body)
     }
 
     /// Renders the document's directives in place: as normalized directive
@@ -341,7 +342,7 @@ mod tests {
     #[test]
     fn problems_are_errors_that_name_their_origin() {
         let problem = Problem {
-            origin: Origin::new("a.md", None).unwrap(),
+            origin: Origin::new(Arc::new(Source::new("a.md", "")), None).unwrap(),
             message: "unclosed directive".to_owned(),
         };
         let error: Box<dyn std::error::Error> = Box::new(problem);

@@ -204,7 +204,10 @@ mod tests {
     use crate::markdown::Frontmatter;
 
     fn read(yaml: &str) -> Result<Header, Fault> {
-        let parsed = Frontmatter::parse("module.md", &format!("---\n{yaml}---\n"));
+        let parsed = Frontmatter::parse(&std::sync::Arc::new(crate::tree::Source::new(
+            "module.md",
+            format!("---\n{yaml}---\n"),
+        )));
         assert_eq!(parsed.problems, []);
         let root = parsed.value.and_then(|frontmatter| frontmatter.root);
         Header::read(root.as_ref(), &BTreeSet::from(["stage".to_owned()]))
