@@ -349,9 +349,13 @@ impl Place<'_> {
 }
 
 /// The parsed span `element` edits: a list, item or quote from its first
-/// marker, a heading from its marker through its underline or closing `#`s.
+/// marker, a heading from its marker through its underline or closing `#`s,
+/// a link or image from its opening bracket through its destination.
 fn marked(element: &Element) -> (usize, usize) {
     let (start, end) = (element.start.unwrap_or_default(), element.end);
+    if let Some(link) = element.link {
+        return link;
+    }
     match (element.kind, element.source) {
         ("list" | "item" | "quote", Some((marker, _))) => (marker.min(start), end),
         ("heading", Some((marker, last))) => (marker, end.max(last)),
@@ -621,6 +625,46 @@ mod tests {
             );
             assert!(c.start >= l.start && c.end <= l.end, "{text:?}");
         }
+    }
+
+    #[test]
+    fn link_and_image_spans_cover_their_whole_source() {
+        for (text, kind, source) in [
+            ("See [label](url) here.\n", "link", "[label](url)"),
+            ("See ![alt](i.png) here.\n", "image", "![alt](i.png)"),
+            ("See <https://a.test> here.\n", "link", "<https://a.test>"),
+            ("See [](u) here.\n", "link", "[](u)"),
+            ("See ![](i.png) here.\n", "image", "![](i.png)"),
+            ("See [x][r] here.\n\n[r]: u\n", "link", "[x][r]"),
+        ] {
+            let tree = parse(text);
+            assert_eq!(span_text(text, find(&tree, kind)[0]), source, "{text:?}");
+        }
+    }
+
+    #[test]
+    fn link_edits_replace_and_delete_the_whole_link() {
+        use crate::query::{Environment, Query, Schema};
+        let edited = |text: &str, query: &str| {
+            let tree = parse(text);
+            let query = Query::read(query, &Schema::core(), None).unwrap();
+            let env = Environment::new(std::time::UNIX_EPOCH);
+            let rows = query.run(&tree, &env).unwrap();
+            let changes = query.changes(&rows, &tree, &env.params).unwrap();
+            crate::edit::apply(text, &changes).unwrap()
+        };
+        assert_eq!(edited("A [l](u) b.\n", "(link) @l (delete @l)"), "A  b.\n");
+        assert_eq!(
+            edited("A [l](u) b.\n", r#"(link) @l (replace @l "[x](y)")"#),
+            "A [x](y) b.\n"
+        );
+        assert_eq!(
+            edited(
+                "A ![](i.png) b.\n",
+                r#"(image) @i (replace @i "{@i.source}!")"#
+            ),
+            "A ![](i.png)! b.\n"
+        );
     }
 
     #[test]

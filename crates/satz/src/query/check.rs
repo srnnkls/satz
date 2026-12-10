@@ -403,6 +403,49 @@ impl Query {
         Ok(())
     }
 
+    /// Fails when a lint `message`, whose text sits at `place`, reads a
+    /// variable other than a group key.
+    pub(crate) fn check_grouped_message(
+        &self,
+        message: &str,
+        place: &super::Place,
+    ) -> Result<(), ReadError> {
+        let Some(group) = &self.group else {
+            return Ok(());
+        };
+        match self.dropped_var(group, message, place) {
+            Some((name, pos)) => Err(ReadError::new(
+                ReadErrorKind::Unbound,
+                pos,
+                format!("the message reads {name}, which the group drops"),
+            )
+            .with_hint("read a group key, an aggregate output, a $param or a capture")),
+            None => Ok(()),
+        }
+    }
+
+    /// The first variable `template`, whose text sits at `place`, reads
+    /// other than a group key, at its offset.
+    fn dropped_var(
+        &self,
+        group: &Group,
+        template: &str,
+        place: &super::Place,
+    ) -> Option<(String, usize)> {
+        placeholders(template)
+            .iter()
+            .filter(|p| p.sigil == Sigil::Var)
+            .map(|p| (p.name, place.offset(p.span.start)))
+            .chain(
+                self.computed
+                    .iter()
+                    .filter(|(_, pos)| place.contains(template, *pos))
+                    .map(|(var, pos)| (var.as_str(), *pos)),
+            )
+            .find(|(var, _)| !group.keys.iter().any(|k| k.input.var() == Some(var)))
+            .map(|(var, pos)| (format!("?{var}"), pos))
+    }
+
     /// Fails when an edit after `(group …)` reads a variable other than a
     /// group key, or a capture other than its target, a key or an aggregate
     /// output.
@@ -411,35 +454,18 @@ impl Query {
             return Ok(());
         };
         for edit in &self.edits {
-            let (at, template) = (edit.at, edit.template.as_str());
-            let placeholders = placeholders(template);
-            let vars = placeholders
-                .iter()
-                .filter(|p| p.sigil == Sigil::Var)
-                .map(|p| (p.name, at + p.span.start))
-                .chain(
-                    self.computed
-                        .iter()
-                        .filter(|(_, pos)| (at..at + template.len()).contains(pos))
-                        .map(|(var, pos)| (var.as_str(), *pos)),
-                );
-            let captures = placeholders
-                .iter()
-                .filter(|p| p.sigil == Sigil::Capture)
-                .map(|p| (p.name, at + p.span.start));
-            let dropped = vars
-                .filter(|(var, _)| !group.keys.iter().any(|k| k.input.var() == Some(var)))
-                .map(|(var, pos)| (format!("?{var}"), pos))
-                .chain(
-                    captures
-                        .filter(|(name, _)| {
-                            *name != edit.capture
-                                && !group.is_output(name)
-                                && !group.keys.iter().any(|k| k.input.capture() == Some(name))
-                        })
-                        .map(|(name, pos)| (format!("@{name}"), pos)),
-                )
-                .next();
+            let (place, template) = (&edit.place, edit.template.as_str());
+            let dropped = self.dropped_var(group, template, place).or_else(|| {
+                placeholders(template)
+                    .iter()
+                    .filter(|p| p.sigil == Sigil::Capture)
+                    .find(|p| {
+                        p.name != edit.capture
+                            && !group.is_output(p.name)
+                            && !group.keys.iter().any(|k| k.input.capture() == Some(p.name))
+                    })
+                    .map(|p| (format!("@{}", p.name), place.offset(p.span.start)))
+            });
             if let Some((name, pos)) = dropped {
                 return Err(ReadError::new(
                     ReadErrorKind::Unbound,

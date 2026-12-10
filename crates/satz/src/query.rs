@@ -30,7 +30,7 @@ use std::sync::Arc;
 use std::time::SystemTime;
 
 pub(crate) use self::define::Defines;
-pub(crate) use self::lex::{Kind, Token};
+pub(crate) use self::lex::{Kind, Place, Token};
 pub(crate) use self::matcher::lines;
 pub(crate) use self::read::{Importer, Reader, compute, suggest, unexpected};
 
@@ -549,8 +549,8 @@ pub(crate) struct EditForm {
     capture: String,
     template: String,
     pos: usize,
-    /// Where the template's text starts.
-    at: usize,
+    /// Where the template's text sits in the source.
+    place: Place,
 }
 
 impl Query {

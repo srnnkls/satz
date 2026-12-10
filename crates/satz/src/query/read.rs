@@ -7,7 +7,7 @@ use regex::Regex;
 use super::EditForm;
 use super::define::{Define, Defines};
 use super::group::Group;
-use super::lex::{Kind, Token, lex};
+use super::lex::{Kind, Place, Token, lex};
 use super::pattern::{
     Attr, Chain, Check, Comparison, Expr, Link, Measure, Negation, Op, Operand, Pattern, Quant,
     Relate, Relation, RelationKind, Similarity, Submatch, Test,
@@ -240,7 +240,7 @@ impl<'s> Reader<'s> {
             ));
         }
         let mut template = String::new();
-        let mut at = 0;
+        let mut place = Place::default();
         if action != Action::Delete {
             let text = self.next();
             if text.kind != Kind::String {
@@ -249,21 +249,21 @@ impl<'s> Reader<'s> {
                     &format!(r#"a "template", as in ({} @c "{{@c.text}}")"#, head.text),
                 ));
             }
+            place = text.place();
             template = text.text;
-            at = text.pos + 1;
         }
         let close = self.next();
         if close.kind != Kind::Close {
             return Err(unexpected(&close, &format!(") closing ({}", head.text)));
         }
         self.text_params(&template);
-        self.template(&template, at)?;
+        self.template(&template, &place)?;
         edits.push(EditForm {
             action,
             capture: capture.text,
             template,
             pos: capture.pos,
-            at,
+            place,
         });
         Ok(true)
     }
@@ -281,17 +281,30 @@ impl<'s> Reader<'s> {
     }
 
     /// Reads the `{?var}` and `{(op operand…)}` placeholders of `template`,
-    /// whose text starts at `at`: their variables print, an expression's
-    /// must be bound and its `$params` are numbers.
-    pub(crate) fn template(&mut self, template: &str, at: usize) -> Result<(), ReadError> {
-        for placeholder in placeholders(template) {
+    /// whose text sits at `place`: their variables print, an expression's
+    /// must be bound and its `$params` are numbers. A `{(` that opens no
+    /// complete placeholder is an error.
+    pub(crate) fn template(&mut self, template: &str, place: &Place) -> Result<(), ReadError> {
+        let placeholders = placeholders(template);
+        if let Some((open, _)) = template
+            .match_indices("{(")
+            .find(|(i, _)| !placeholders.iter().any(|p| p.span.contains(i)))
+        {
+            return Err(ReadError::syntax(
+                place.offset(open),
+                "{( opens an expression placeholder that does not end in )}",
+            )
+            .with_hint(ARITHMETIC));
+        }
+        for placeholder in placeholders {
             match placeholder.sigil {
                 Sigil::Var => self.printed.push(placeholder.name.to_owned()),
                 Sigil::Expr => {
-                    let at = at + placeholder.span.start + 1;
+                    let start = placeholder.span.start + 1;
+                    let at = place.offset(start);
                     let (expr, params) =
                         arithmetic(placeholder.name, self.schema).map_err(|e| {
-                            let offset = at + e.offset();
+                            let offset = place.offset(start + e.offset());
                             e.at(offset).with_hint(ARITHMETIC)
                         })?;
                     for var in expr.vars() {

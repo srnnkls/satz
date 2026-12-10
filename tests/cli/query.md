@@ -286,7 +286,7 @@ $ mkdir stale && printf '# One\n' > stale/a.md && printf '# Two\n' > stale/b.md 
 ```
 
 ```scrut
-$ (exec 3>stale/hold.md; printf '# Changed\n' > stale/b.md; printf 'hold\n' >&3) & satz query --path stale/a.md --path stale/b.md --path stale/hold.md '(heading) @h (replace @h "# X")' --write 2>&1
+$ (exec 3>stale/hold.md; printf '# Changed\n' > stale/b.md; printf 'hold\n' >&3) >/dev/null 2>&1 & hold=$!; satz query --path stale/a.md --path stale/b.md --path stale/hold.md '(heading) @h (replace @h "# X")' --write 2>&1; code=$?; kill "$hold" 2>/dev/null; wait "$hold"; (exit "$code")
 satz: *stale/b.md* (glob)
 [2]
 ```

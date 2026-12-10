@@ -471,8 +471,8 @@ and filters after `|`: `lower`, `upper`, `capitalize`, `trim` and
 
 - `{@c.source}` is the node's source as written, the span `replace`
   replaces: markers, nested markup and line breaks included. A link's source
-  is its label. A file's source is its whole text, and a node no file holds,
-  such as a data row, has none.
+  is the whole `[label](url)`. A file's source is its whole text, and a node
+  no file holds, such as a data row, has none.
 - `{(+ ?l 1)}` computes [arithmetic](#values) over variables, numbers and
   `$params`, then takes filters, as in
   `{(+ ?l 1)|times:#}`. A placeholder that starts with `(` is always

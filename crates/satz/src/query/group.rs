@@ -3,7 +3,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use super::check::Mention;
-use super::lex::{Kind, Token};
+use super::lex::{Kind, Place, Token};
 use super::pattern::{Check, Comparison, Operand, Pattern};
 use super::read::{Reader, suggest, unexpected};
 use super::{Query, ReadError, ReadErrorKind};
@@ -52,11 +52,11 @@ pub(super) enum Op {
     Min,
     Max,
     /// The input's items, each through `template`, between `separator`s;
-    /// `at` is where the template's text starts.
+    /// `place` is where the template's text sits in the source.
     Join {
         template: Option<String>,
         separator: Option<String>,
-        at: usize,
+        place: Place,
     },
 }
 
@@ -72,7 +72,7 @@ impl Op {
             "join" => Some(Self::Join {
                 template: None,
                 separator: None,
-                at: 0,
+                place: Place::default(),
             }),
             _ => None,
         }
@@ -167,14 +167,14 @@ impl Reader<'_> {
         if let Op::Join {
             template,
             separator,
-            at,
+            place,
         } = &mut op
             && self.peek().kind == Kind::String
         {
             let text = self.next();
-            *at = text.pos + 1;
+            *place = text.place();
             self.text_params(&text.text);
-            self.template(&text.text, *at)?;
+            self.template(&text.text, place)?;
             *template = Some(text.text);
             if self.peek().kind == Kind::String {
                 *separator = Some(self.next().text);
@@ -389,11 +389,11 @@ impl Group {
             }
             if let Op::Join {
                 template: Some(template),
-                at,
+                place,
                 ..
             } = &aggregate.op
             {
-                context.item(&self.keys, &aggregate.input, template, *at)?;
+                context.item(&self.keys, &aggregate.input, template, place)?;
             }
         }
         Ok(())
@@ -450,14 +450,14 @@ impl Context<'_> {
         Ok(self.query.values.contains(name))
     }
 
-    /// Fails unless the join `template` over `input`, whose text starts at
-    /// `at`, reads only what each item determines, group keys and params.
+    /// Fails unless the join `template` over `input`, whose text sits at
+    /// `place`, reads only what each item determines, group keys and params.
     fn item(
         &self,
         keys: &[GroupKey],
         input: &Input,
         template: &str,
-        at: usize,
+        place: &Place,
     ) -> Result<(), ReadError> {
         let determined = match input {
             Input::Capture(name, false) => determined(&self.query.members, name),
@@ -475,12 +475,12 @@ impl Context<'_> {
         let vars = placeholders
             .iter()
             .filter(|p| p.sigil == Sigil::Var)
-            .map(|p| (p.name, at + p.span.start))
+            .map(|p| (p.name, place.offset(p.span.start)))
             .chain(
                 self.query
                     .computed
                     .iter()
-                    .filter(|(_, pos)| (at..at + template.len()).contains(pos))
+                    .filter(|(_, pos)| place.contains(template, *pos))
                     .map(|(var, pos)| (var.as_str(), *pos)),
             );
         let read = |name: String, pos: usize| {
@@ -504,7 +504,7 @@ impl Context<'_> {
         }
         for p in &placeholders {
             if p.sigil == Sigil::Capture && !reads_capture(p.name) {
-                return Err(read(format!("@{}", p.name), at + p.span.start));
+                return Err(read(format!("@{}", p.name), place.offset(p.span.start)));
             }
         }
         Ok(())

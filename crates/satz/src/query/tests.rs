@@ -2441,7 +2441,7 @@ mod join_aggregate {
                 "raw"
             ),
             [
-                ("Zeta".to_owned(), text("c\na\nb")),
+                ("Zeta".to_owned(), text("[c](3)\n[a](1)\n[b](2)")),
                 ("Alpha".to_owned(), text("")),
             ],
             "a node item renders its source by default"
@@ -2540,5 +2540,103 @@ mod grouped_edits {
             assert!(mentions(&error).contains(name), "{query}: {error:?}");
             assert_points_into(query, template, &error);
         }
+    }
+}
+
+mod template_reading {
+    use super::*;
+
+    fn error_of(source: &str) -> ReadError {
+        if source.starts_with("(rule") {
+            module_error(source)
+        } else {
+            read_error(source)
+        }
+    }
+
+    #[test]
+    fn template_errors_point_at_their_placeholder_past_escapes() {
+        let query =
+            r#"(heading :level ?l) @h (group @h (count @h @n)) (insert-after @h "\n\n{?l}")"#;
+        assert_eq!(read_error(query).offset(), query.find("{?l}").unwrap());
+        for source in [
+            r#"(heading :level ?l) @h (group @h (count @h @n)) (insert-after @h "PRE{?l}")"#,
+            r#"(file (heading) @h (paragraph) @p) (group @h (count @p @n)) (replace @h "PRE{@p.text}")"#,
+            r#"(heading :level ?l) @h (group @h (count @h @n)) (replace @h "PRE{(+ ?l 1)}")"#,
+            r#"(section :title ?t (link :url ?u) @l) @s (group (join @s "PRE{?t} {?u}" @j))"#,
+            r#"(section (link) @l) @s (group (join @s "PRE{@l.url}" @j))"#,
+            r#"(heading :level ?l) @h (replace @h "PRE{(% ?l 2)}")"#,
+            r#"(rule r :message "PRE{?t}" (heading :text ?t) @h (group @h (count @h @n)))"#,
+        ] {
+            let plain = error_of(&source.replace("PRE", "")).offset();
+            let escaped = error_of(&source.replace("PRE", r"\n\t")).offset();
+            assert_eq!(escaped, plain + 4, "{source}");
+        }
+    }
+
+    #[test]
+    fn grouped_rule_messages_read_only_group_keys_and_aggregates() {
+        for (source, message, name) in [
+            (
+                r#"(rule r :message "dropped {?t} n={@n}" (heading :text ?t) @h (group @h (count @h @n)))"#,
+                r#""dropped {?t} n={@n}""#,
+                "?t",
+            ),
+            (
+                r#"(rule r :message "lvl {(+ ?l 1)} n={@n}" (heading :level ?l) @h (group @h (count @h @n)))"#,
+                r#""lvl {(+ ?l 1)} n={@n}""#,
+                "?l",
+            ),
+        ] {
+            let error = module_error(source);
+            assert!(mentions(&error).contains(name), "{source}: {error:?}");
+            assert_points_into(source, message, &error);
+        }
+        let kept = r#"(rule r :message "{?l} {(+ ?l 1)} n={@n} at {@h}" (heading :level ?l) @h (group ?l (count @h @n)))"#;
+        assert!(
+            Module::read(kept, &schema(), |name: &str| Err(format!(
+                "no module {name}"
+            )))
+            .is_ok(),
+            "{kept}"
+        );
+    }
+
+    #[test]
+    fn unclosed_expression_placeholders_are_read_errors() {
+        for source in [
+            r#"(heading :level ?l) @h (replace @h "\n{(+ ?l 1}")"#,
+            r#"(heading :level ?l) @h (replace @h "{(+ ?l 1) }")"#,
+            r#"(section :level ?l) @s (group (join @s "{(+ ?l 1}" @j))"#,
+            r#"(rule r :message "{(+ ?l 1}" (heading :level ?l) @h)"#,
+        ] {
+            let error = error_of(source);
+            assert_eq!(
+                error.offset(),
+                source.find("{(").unwrap(),
+                "{source}: {error:?}"
+            );
+            assert!(
+                error.hint().is_some_and(|hint| hint.contains("{(+ ?l 1)}")),
+                "{source}: {error:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn source_placeholder_on_a_data_row_renders_empty() {
+        let attrs = BTreeMap::from([
+            ("source".to_owned(), "column".to_owned()),
+            ("value".to_owned(), "v".to_owned()),
+        ]);
+        let row = Row {
+            captures: BTreeMap::from([("r".to_owned(), Capture::Nodes(vec![Hit::Row(attrs)]))]),
+            vars: BTreeMap::new(),
+        };
+        let tree = files(&[("a.md", "# A\n")]);
+        assert_eq!(
+            template::render("[{@r.source}|{@r.value}]", &row, &tree, &BTreeMap::new()).unwrap(),
+            "[|v]"
+        );
     }
 }

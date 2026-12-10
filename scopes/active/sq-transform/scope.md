@@ -136,21 +136,21 @@ Every axis resolves to a provider rule, a decision stated here, or `n/a`. The ex
 
 ## Acceptance Criteria
 
-- [ ] AC-1 (FR-1): Given a captured section and a captured target, when `(delete @s) (insert-after @t "{@s.source}")` runs, then the section's bytes, markers included, appear after the target and nowhere else.
-- [ ] AC-2 (FR-1, AD-3): Given a file node and a data-table row, when a template reads their `source`, then the file renders its whole text and the row renders empty.
-- [ ] AC-3 (FR-2): Given headings of levels 2 and 3, when `(replace @h "{(- ?l 1)|times:#} {?t}")` runs, then each heading loses one `#`.
-- [ ] AC-4 (FR-3, FR-4, FR-8): Given a file with a `:::toc` block before three level-2 sections, when the TOC query of design.md runs, then the block holds three link lines in document order, and a second run prints no diff and writes no file.
-- [ ] AC-5 (FR-3): Given a group with no members, when `join` runs, then its output is the empty text.
-- [ ] AC-6 (FR-3, AD-9, TR-6): Given links whose `:url` binds a variable, when `(group (join ?u @urls))` runs, then the output lists each distinct URL once, in first-seen order, as written.
-- [ ] AC-7 (FR-4): Given `(file (heading :level 1) @h (code :inline false)? @c) (group @h (count @c @n)) (insert-after @h "\n\n{@n} code blocks")`, when the query runs, then each level-1 heading gets one insertion with its file's count, 0 included.
-- [ ] AC-8 (FR-5): Given `(section :title "Install") @s`, when `satz query … --raw @s` runs, then stdout is the section's source verbatim followed by a line break.
-- [ ] AC-9 (FR-6): Given two edited files, one changed on disk after `satz` read it, when `--write` runs, then it fails naming that file and neither file changes.
-- [ ] AC-10 (FR-7): Given a lint rule whose fix replaces a `:::toc` block with a `join` output, when `satz lint --fix` runs, then the block holds the generated list.
-- [ ] AC-11 (TR-3, TR-4): Given each rejected form, when the reader or CLI reads it, then it exits 2 with a message, caret and hint.
-- [ ] AC-12 (TR-2): Given `(file (heading :level ?l) @x (paragraph) @x)` or `[(heading :level ?x) @h (heading :text ?x) @h]`, when a `join` template over the capture reads the variable, then the reader rejects it.
-- [ ] AC-13 (TR-3): Given `(heading :level ?l) @h (group @h) (replace @h "{?l|times:#}")`, when the query is read, then the reader rejects `?l` as dropped by the group.
-- [ ] AC-14 (FR-9): Given a rule with a constant message, `:at @f` and a grouped fix inserting after two headings of one file, when `satz lint --fix` runs, then one diagnostic prints and both insertions apply.
-- [ ] AC-15 (AD-13): Given a source holding `é` and a position `1..2`, when an origin is built from them, then `Origin::new` returns `OriginError`.
+- [x] AC-1 (FR-1): Given a captured section and a captured target, when `(delete @s) (insert-after @t "{@s.source}")` runs, then the section's bytes, markers included, appear after the target and nowhere else.
+- [x] AC-2 (FR-1, AD-3): Given a file node and a data-table row, when a template reads their `source`, then the file renders its whole text and the row renders empty.
+- [x] AC-3 (FR-2): Given headings of levels 2 and 3, when `(replace @h "{(- ?l 1)|times:#} {?t}")` runs, then each heading loses one `#`.
+- [x] AC-4 (FR-3, FR-4, FR-8): Given a file with a `:::toc` block before three level-2 sections, when the TOC query of design.md runs, then the block holds three link lines in document order, and a second run prints no diff and writes no file.
+- [x] AC-5 (FR-3): Given a group with no members, when `join` runs, then its output is the empty text.
+- [x] AC-6 (FR-3, AD-9, TR-6): Given links whose `:url` binds a variable, when `(group (join ?u @urls))` runs, then the output lists each distinct URL once, in first-seen order, as written.
+- [x] AC-7 (FR-4): Given `(file (heading :level 1) @h (code :inline false)? @c) (group @h (count @c @n)) (insert-after @h "\n\n{@n} code blocks")`, when the query runs, then each level-1 heading gets one insertion with its file's count, 0 included.
+- [x] AC-8 (FR-5): Given `(section :title "Install") @s`, when `satz query … --raw @s` runs, then stdout is the section's source verbatim followed by a line break.
+- [x] AC-9 (FR-6): Given two edited files, one changed on disk after `satz` read it, when `--write` runs, then it fails naming that file and neither file changes.
+- [x] AC-10 (FR-7): Given a lint rule whose fix replaces a `:::toc` block with a `join` output, when `satz lint --fix` runs, then the block holds the generated list.
+- [x] AC-11 (TR-3, TR-4): Given each rejected form, when the reader or CLI reads it, then it exits 2 with a message, caret and hint.
+- [x] AC-12 (TR-2): Given `(file (heading :level ?l) @x (paragraph) @x)` or `[(heading :level ?x) @h (heading :text ?x) @h]`, when a `join` template over the capture reads the variable, then the reader rejects it.
+- [x] AC-13 (TR-3): Given `(heading :level ?l) @h (group @h) (replace @h "{?l|times:#}")`, when the query is read, then the reader rejects `?l` as dropped by the group.
+- [x] AC-14 (FR-9): Given a rule with a constant message, `:at @f` and a grouped fix inserting after two headings of one file, when `satz lint --fix` runs, then one diagnostic prints and both insertions apply.
+- [x] AC-15 (AD-13): Given a source holding `é` and a position `1..2`, when an origin is built from them, then `Origin::new` returns `OriginError`.
 
 ## API Contract
 

@@ -7,8 +7,8 @@ checkpoint:
   batch:
     number: 4
     tasks: [SQT-010]
-    phase: green
-    status: in_progress
+    phase: complete
+    status: completed
   routing_snapshot:
     epoch_id: 20261210T104742Z-0693df
     tester: {agent: claude-opus, effort: inherit, class: native}
@@ -18,11 +18,3 @@ checkpoint:
         - {agent: claude-opus, effort: inherit, class: native}
   reports:
     implementer: {SQT-001: .tropos/peer/sq-transform/20261210T104742Z-0693df/b1-implementer-SQT-001}
-  in_flight_mutations:
-    - task: SQT-010
-      phase: green
-      agent: claude-opus
-      report_dir: .tropos/peer/sq-transform/20261210T104742Z-0693df/b4-implementer-SQT-010
-      status: in_progress
-      evidence:
-        before: {git_status: "M mise.toml; ?? .tropos/ scopes/", git_diff: "mise.toml only"}

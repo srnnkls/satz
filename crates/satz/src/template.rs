@@ -242,6 +242,7 @@ fn fill(
                     .map_or_default(|node| field(node, placeholder.key)),
                 Some(Hit::Row(attrs)) => placeholder
                     .key
+                    .filter(|&key| key != "source")
                     .and_then(|key| attrs.get(key))
                     .cloned()
                     .unwrap_or_default(),

@@ -171,10 +171,13 @@ fn raw_values(
             }
             Capture::Nodes(hits) | Capture::Collected(hits) => {
                 for hit in hits {
-                    if let Hit::Node(id) = hit
-                        && let Some(node) = tree.get(*id)
-                    {
-                        writeln!(out, "{}", node.source())?;
+                    match hit {
+                        Hit::Node(id) => {
+                            if let Some(node) = tree.get(*id) {
+                                writeln!(out, "{}", node.source())?;
+                            }
+                        }
+                        _ => writeln!(out)?,
                     }
                 }
             }
@@ -412,5 +415,30 @@ fn value_json(value: &Value) -> Json {
             Number::from_f64(*n).map_or_else(|| Json::String(n.to_string()), Json::Number)
         }
         Value::Text(text) => Json::String(text.clone()),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use satz::Frontend;
+    use satz::markdown::Markdown;
+    use satz::query::{Schema, Table};
+    use satz::tree::Source;
+
+    use super::*;
+
+    #[test]
+    fn raw_prints_an_empty_line_per_data_row() {
+        let tree = Markdown::new().parse(&Arc::new(Source::new("a.md", "# A\n")));
+        let mut env = Environment::new(SystemTime::UNIX_EPOCH);
+        env.data = BTreeMap::from([(
+            "t".to_owned(),
+            Table::List(vec!["x".to_owned(), "y".to_owned()]),
+        )]);
+        let query = Query::read(r#"(row :table "t") @r"#, &Schema::core(), None).unwrap();
+        let rows = query.run(&tree, &env).unwrap();
+        let mut out = Vec::new();
+        raw_values(&mut out, &query, &tree, &rows, "@r").unwrap();
+        assert_eq!(String::from_utf8(out).unwrap(), "\n\n");
     }
 }
