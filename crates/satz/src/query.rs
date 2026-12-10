@@ -756,7 +756,7 @@ impl Query {
             return Err(failure);
         }
         let rows = match &self.group {
-            Some(group) => matcher.group_rows(group, &bindings),
+            Some(group) => matcher.group_rows(group, &bindings, tree)?,
             None => matcher.rows(bindings),
         };
         Ok(matcher

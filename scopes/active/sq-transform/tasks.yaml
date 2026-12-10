@@ -46,7 +46,7 @@ tasks:
     files: ["crates/satz/src/template.rs", "crates/satz/src/query/read.rs", "crates/satz/src/query/pattern.rs", "crates/satz/src/query/check.rs", "crates/satz/src/lint/module.rs", "crates/satz/src/lint/load.rs", "crates/satz/src/query/tests.rs", "crates/satz/src/lint/tests/"]
   - id: SQT-007
     content: "join aggregate: (join input [\"template\"] [\"separator\"] @out) with count's inputs; distinct nodes in document order or distinct values in first-seen order; default template {@c.source} for a node and the value for a variable; separator \"\\n\" by default; empty text for an empty group; output published as text, never parsed as a number; template variables count as uses; reader rejects a template reading anything but the item's keys, variables every pattern capturing the item, in every alternative, binds through the same key, group keys and params, and join with a filter, in queries and rule messages (FR-3, TR-2, TR-3, TR-6, AD-5, AD-9, AC-5, AC-6, AC-12)"
-    status: pending
+    status: done
     active_form: "Adding the join aggregate"
     domain: rust
     depends_on: [SQT-006]
@@ -76,7 +76,7 @@ tasks:
 meta:
   created: 2026-12-02
   last_updated: 2026-12-03
-  progress: 7/10
+  progress: 8/10
 
 phases:
   - name: Foundation

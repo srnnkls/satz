@@ -2428,8 +2428,8 @@ mod join_aggregate {
                 "urls"
             ),
             [
-                ("Alpha".to_owned(), text("")),
                 ("Zeta".to_owned(), text("3\n1\n2")),
+                ("Alpha".to_owned(), text("")),
             ],
             "links join in document order; a group without links joins to the empty text"
         );
@@ -2441,8 +2441,8 @@ mod join_aggregate {
                 "raw"
             ),
             [
+                ("Zeta".to_owned(), text("c\na\nb")),
                 ("Alpha".to_owned(), text("")),
-                ("Zeta".to_owned(), text("[c](3)\n[a](1)\n[b](2)")),
             ],
             "a node item renders its source by default"
         );

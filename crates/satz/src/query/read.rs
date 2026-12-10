@@ -259,13 +259,7 @@ impl<'s> Reader<'s> {
         if close.kind != Kind::Close {
             return Err(unexpected(&close, &format!(") closing ({}", head.text)));
         }
-        for placeholder in placeholders(&template) {
-            if placeholder.sigil == Sigil::Param {
-                self.params
-                    .entry(placeholder.name.to_owned())
-                    .or_insert(ParamKind::Text);
-            }
-        }
+        self.text_params(&template);
         self.template(&template, at)?;
         edits.push(EditForm {
             action,
@@ -274,6 +268,18 @@ impl<'s> Reader<'s> {
             pos: capture.pos,
         });
         Ok(true)
+    }
+
+    /// Records the `{$param}`s of `template`, which read as text unless
+    /// compared as numbers.
+    pub(super) fn text_params(&mut self, template: &str) {
+        for placeholder in placeholders(template) {
+            if placeholder.sigil == Sigil::Param {
+                self.params
+                    .entry(placeholder.name.to_owned())
+                    .or_insert(ParamKind::Text);
+            }
+        }
     }
 
     /// Reads the `{?var}` and `{(op operand…)}` placeholders of `template`,
