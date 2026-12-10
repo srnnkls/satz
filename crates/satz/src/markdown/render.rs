@@ -128,8 +128,7 @@ fn markdown(item: &Item) -> String {
 fn item_prefix(item: &Item) -> String {
     item.snapshot
         .as_ref()
-        .map(|p| line_prefix(p.source.bytes(), p.start))
-        .unwrap_or_default()
+        .map_or_default(|p| line_prefix(p.source.bytes(), p.start))
 }
 
 fn replace_text(items: &mut [Item], i: usize, text: String) {

@@ -356,7 +356,7 @@ impl Query {
         }
         self.check_sorts(&mentions)?;
         self.check_edit_vars(&mentions)?;
-        let mut uses = self.group.as_ref().map(Group::uses).unwrap_or_default();
+        let mut uses = self.group.as_ref().map_or_default(Group::uses);
         self.output_uses(&mut uses);
         check_variables(&mentions, &scopes, &uses)?;
         self.check_absent(&mentions, &scopes, root, &absent_scopes)?;

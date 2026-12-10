@@ -410,12 +410,7 @@ mod tests {
     }
 
     fn span_text<'a>(text: &'a str, node: crate::tree::NodeRef<'_>) -> &'a str {
-        let span = node
-            .node()
-            .position
-            .as_ref()
-            .map(Position::span)
-            .unwrap_or_default();
+        let span = node.node().position.as_ref().map_or_default(Position::span);
         &text[span]
     }
 
@@ -470,10 +465,7 @@ mod tests {
         let got: Vec<_> = find(&tree, "section")
             .into_iter()
             .map(|s| {
-                let parent = s
-                    .parent()
-                    .map(|p| p.node().kind.clone())
-                    .unwrap_or_default();
+                let parent = s.parent().map_or_default(|p| p.node().kind.clone());
                 format!("{}<{parent}", s.node().attrs["id"])
             })
             .collect();
@@ -627,16 +619,8 @@ mod tests {
             let (link, span) = (find(&tree, "link")[0], find(&tree, "code")[0]);
             assert_eq!(span_text(text, span), code);
             let (l, c) = (
-                link.node()
-                    .position
-                    .as_ref()
-                    .map(Position::span)
-                    .unwrap_or_default(),
-                span.node()
-                    .position
-                    .as_ref()
-                    .map(Position::span)
-                    .unwrap_or_default(),
+                link.node().position.as_ref().map_or_default(Position::span),
+                span.node().position.as_ref().map_or_default(Position::span),
             );
             assert!(c.start >= l.start && c.end <= l.end, "{text:?}");
         }
@@ -745,7 +729,7 @@ mod tests {
             let tree = parse(text);
             let file = tree.root().node();
             assert_eq!(file.body, body, "{text:?}");
-            assert!(file.text.is_empty());
+            assert_eq!(file.text, "");
         }
     }
 
@@ -1012,7 +996,7 @@ mod tests {
             .into_iter()
             .map(|n| {
                 let d = n.node();
-                let span = d.position.as_ref().map(Position::span).unwrap_or_default();
+                let span = d.position.as_ref().map_or_default(Position::span);
                 (
                     d.kind.clone(),
                     d.attrs.clone(),

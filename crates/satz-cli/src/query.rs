@@ -21,7 +21,7 @@ use crate::{Status, edits, input, json, lint};
 const SNIPPET: usize = 80;
 
 #[derive(Debug, clap::Args)]
-#[command(group = clap::ArgGroup::new("output").args(["json", "text", "count", "write"]))]
+#[command(group = clap::ArgGroup::new("output").args(["json", "text", "count", "raw", "write"]))]
 pub(crate) struct Args {
     /// The sq pattern.
     pattern: String,
@@ -59,6 +59,9 @@ struct Output {
     /// Print the number of rows.
     #[arg(long)]
     count: bool,
+    /// Print each row's values of @NAME, or each node's source, verbatim.
+    #[arg(long, value_name = "@NAME")]
+    raw: Option<String>,
 }
 
 pub(crate) fn run(args: &Args, config: &Source, out: &mut impl Write) -> Result<Status, Failure> {
@@ -89,7 +92,9 @@ pub(crate) fn run(args: &Args, config: &Source, out: &mut impl Write) -> Result<
         .run(&corpus.tree, &corpus.environment)
         .map_err(|error| Failure::chain(&error))?;
     if query.has_edits() {
-        let Output { json, text, count } = args.output;
+        let Output {
+            json, text, count, ..
+        } = args.output;
         if json || text || count || args.limit.is_some() {
             return Err(Failure::new(
                 "a query with edits prints their diff; drop --json, --text, --count and --limit",
@@ -115,6 +120,12 @@ pub(crate) fn run(args: &Args, config: &Source, out: &mut impl Write) -> Result<
     }
     if let Some(limit) = args.limit {
         rows.truncate(limit);
+    }
+    if let Some(name) = &args.output.raw {
+        #[expect(clippy::todo, reason = "raw output reads node sources")]
+        {
+            todo!("print {name} verbatim")
+        }
     }
     let printer = Printer {
         query: &query,

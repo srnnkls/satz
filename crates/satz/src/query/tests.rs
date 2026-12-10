@@ -1081,7 +1081,11 @@ fn typed_flags_and_members_compare_by_type() {
     assert_eq!(c.run(r#"(skill :name "T") @s"#).len(), 1);
     assert_eq!(c.run(r#"(skill :package "y") @s"#).len(), 1);
     assert_eq!(c.run("(skill :package /^y$/) @s").len(), 1);
-    assert!(c.run(r#"(skill :package "x y") @s"#).is_empty());
+    assert!(
+        c.run(r#"(skill :package "x y") @s"#).is_empty(),
+        "{:?}",
+        c.run(r#"(skill :package "x y") @s"#)
+    );
 }
 
 #[test]
@@ -1095,7 +1099,11 @@ fn qualified_unit_ids_match() {
         .insert("package".to_owned(), "pkg".to_owned());
     assert_eq!(c.run(r#"(skill :id "pkg:a") @s"#).len(), 1);
     assert_eq!(c.run(r#"(skill :id "a") @s"#).len(), 1);
-    assert!(c.run(r#"(skill :id "other:a") @s"#).is_empty());
+    assert!(
+        c.run(r#"(skill :id "other:a") @s"#).is_empty(),
+        "{:?}",
+        c.run(r#"(skill :id "other:a") @s"#)
+    );
 }
 
 #[test]
@@ -1132,8 +1140,16 @@ fn files_and_units_measure_their_bodies() {
         sizes(&format!("(skill) @n (group @n {measures})")),
         ["5 8 46"]
     );
-    assert!(c.run(r#"(file :contains "hello") @f"#).is_empty());
-    assert!(c.run("(file :matches /Hello/) @f").is_empty());
+    assert!(
+        c.run(r#"(file :contains "hello") @f"#).is_empty(),
+        "{:?}",
+        c.run(r#"(file :contains "hello") @f"#)
+    );
+    assert!(
+        c.run("(file :matches /Hello/) @f").is_empty(),
+        "{:?}",
+        c.run("(file :matches /Hello/) @f")
+    );
 }
 
 #[test]

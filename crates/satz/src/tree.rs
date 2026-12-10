@@ -11,7 +11,7 @@ use std::fmt;
 use std::iter::FusedIterator;
 use std::num::NonZeroU32;
 
-pub use position::{EmptyFile, Origin, Position, PositionError};
+pub use position::{EmptyFile, Origin, OriginError, Position, PositionError, Source};
 
 /// The node kind of malformed input a frontend met.
 pub const PROBLEM: &str = "problem";

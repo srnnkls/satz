@@ -161,8 +161,7 @@ impl Plan {
             .related
             .iter()
             .find_map(|name| node(row, tree, name))
-            .map(|related| vec![related.node().origin.clone()])
-            .unwrap_or_default();
+            .map_or_default(|related| vec![related.node().origin.clone()]);
         let shared = rule
             .shared
             .as_ref()
@@ -274,8 +273,7 @@ fn score(
             model: environment
                 .embed
                 .as_ref()
-                .map(|model| model.model().to_owned())
-                .unwrap_or_default(),
+                .map_or_default(|model| model.model().to_owned()),
         },
     })
 }

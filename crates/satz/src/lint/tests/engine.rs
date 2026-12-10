@@ -83,7 +83,7 @@ fn outdated() -> Table {
 #[test]
 fn std_examples_pass() {
     let plan = plan(Settings::default());
-    assert!(!plan.examples().is_empty());
+    assert!(!plan.examples().is_empty(), "{:?}", plan.examples());
     for example in plan.examples() {
         let outcome = plan
             .run_example(example, &corpus(&[("example.md", &example.text)]))
@@ -940,7 +940,7 @@ fn declared_meta_keys_reach_their_rules() {
             .unwrap()
     };
     assert_eq!(meta("shouting")["stage"], "rendered");
-    assert!(meta("quiet").is_empty());
+    assert!(meta("quiet").is_empty(), "{:?}", meta("quiet"));
     assert_eq!(
         compile(vec![module("team/headings.md", text)], Settings::default()).unwrap_err(),
         CompileError::UnknownMetaKey {

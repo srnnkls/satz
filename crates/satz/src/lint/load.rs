@@ -352,18 +352,13 @@ fn samples(tree: &Tree) -> BTreeMap<String, Vec<Sample>> {
             Some("passes") => Expect::Passes,
             _ => continue,
         };
-        let settings = code
-            .node()
-            .attrs
-            .get("info")
-            .map(|info| {
-                info.split_whitespace()
-                    .skip(1)
-                    .filter_map(|field| field.split_once('='))
-                    .map(|(key, value)| (key.to_owned(), value.to_owned()))
-                    .collect()
-            })
-            .unwrap_or_default();
+        let settings = code.node().attrs.get("info").map_or_default(|info| {
+            info.split_whitespace()
+                .skip(1)
+                .filter_map(|field| field.split_once('='))
+                .map(|(key, value)| (key.to_owned(), value.to_owned()))
+                .collect()
+        });
         let id = rule.node().attrs.get("title").cloned().unwrap_or_default();
         samples.entry(id).or_default().push(Sample {
             line: content_line(code),

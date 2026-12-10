@@ -128,7 +128,7 @@ mod tests {
         let tree = Plain.parse("notes.txt", "a\n\nb\n");
         let file = tree.root().node();
         assert_eq!(file.body, "a\n\nb\n");
-        assert!(file.text.is_empty());
+        assert_eq!(file.text, "");
     }
 
     #[test]

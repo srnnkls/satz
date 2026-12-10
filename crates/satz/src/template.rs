@@ -185,12 +185,11 @@ fn fill(
 ) -> String {
     let name = placeholder.name;
     match placeholder.sigil {
-        Sigil::Param => params.get(name).map(Value::to_string).unwrap_or_default(),
+        Sigil::Param => params.get(name).map_or_default(Value::to_string),
         Sigil::Var => row
             .vars
             .get(name)
-            .map(|value| format(&Value::Text(value.clone()), placeholder.key))
-            .unwrap_or_default(),
+            .map_or_default(|value| format(&Value::Text(value.clone()), placeholder.key)),
         Sigil::Capture => {
             if let Some(value) = row.value(name) {
                 return format(value, placeholder.key);
@@ -198,8 +197,7 @@ fn fill(
             match hit(row, name) {
                 Some(Hit::Node(id)) => tree
                     .get(*id)
-                    .map(|node| field(node, placeholder.key))
-                    .unwrap_or_default(),
+                    .map_or_default(|node| field(node, placeholder.key)),
                 Some(Hit::Row(attrs)) => placeholder
                     .key
                     .and_then(|key| attrs.get(key))

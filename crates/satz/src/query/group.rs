@@ -44,12 +44,18 @@ impl Input {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub(super) enum Op {
     Count,
     Sum,
     Min,
     Max,
+    /// The input's items, each through `template`, between `separator`s.
+    #[expect(dead_code, reason = "the reader does not accept (join …) yet")]
+    Join {
+        template: Option<String>,
+        separator: Option<String>,
+    },
 }
 
 impl Op {
@@ -65,14 +71,20 @@ impl Op {
         }
     }
 
-    pub(super) fn name(self) -> &'static str {
-        Self::NAMES[self as usize]
+    pub(super) fn name(&self) -> &'static str {
+        match self {
+            Self::Count => "count",
+            Self::Sum => "sum",
+            Self::Min => "min",
+            Self::Max => "max",
+            Self::Join { .. } => "join",
+        }
     }
 
     /// The node keys the aggregate reads from a capture.
-    fn keys(self) -> &'static [&'static str] {
+    fn keys(&self) -> &'static [&'static str] {
         match self {
-            Self::Count => &[],
+            Self::Count | Self::Join { .. } => &[],
             Self::Sum => &["words", "lines", "chars"],
             Self::Min | Self::Max => &["words", "lines", "chars", "level"],
         }
@@ -143,10 +155,10 @@ impl Reader<'_> {
                 )
                 .with_hint(suggest(&op_token.text, &Op::NAMES))
             })?;
-        let key = self.aggregate_key(op)?;
-        let input = self.aggregate_input(op, key.as_deref())?;
-        let out = self.aggregate_out(op)?;
-        let filter = self.aggregate_filter(op)?;
+        let key = self.aggregate_key(&op)?;
+        let input = self.aggregate_input(&op, key.as_deref())?;
+        let out = self.aggregate_out(&op)?;
+        let filter = self.aggregate_filter(&op)?;
         let close = self.next();
         if close.kind != Kind::Close {
             return Err(unexpected(&close, &format!(") closing ({}", op.name())));
@@ -161,7 +173,7 @@ impl Reader<'_> {
         })
     }
 
-    fn aggregate_key(&mut self, op: Op) -> Result<Option<String>, ReadError> {
+    fn aggregate_key(&mut self, op: &Op) -> Result<Option<String>, ReadError> {
         if self.peek().kind != Kind::Key {
             return Ok(None);
         }
@@ -182,7 +194,7 @@ impl Reader<'_> {
         .with_hint(hint))
     }
 
-    fn aggregate_input(&mut self, op: Op, key: Option<&str>) -> Result<Input, ReadError> {
+    fn aggregate_input(&mut self, op: &Op, key: Option<&str>) -> Result<Input, ReadError> {
         let operand = self.next();
         let name = op.name();
         match operand.kind {
@@ -199,7 +211,7 @@ impl Reader<'_> {
             }
             Kind::Var => {
                 let v = &operand.text;
-                if op == Op::Sum {
+                if *op == Op::Sum {
                     return Err(ReadError::syntax(
                         operand.pos,
                         format!("(sum ...) takes a @capture, not ?{v}"),
@@ -222,7 +234,7 @@ impl Reader<'_> {
         }
     }
 
-    fn aggregate_out(&mut self, op: Op) -> Result<Option<String>, ReadError> {
+    fn aggregate_out(&mut self, op: &Op) -> Result<Option<String>, ReadError> {
         let next = self.peek().clone();
         match next.kind {
             Kind::Capture => {
@@ -245,7 +257,7 @@ impl Reader<'_> {
         }
     }
 
-    fn aggregate_filter(&mut self, op: Op) -> Result<Option<(Comparison, Operand)>, ReadError> {
+    fn aggregate_filter(&mut self, op: &Op) -> Result<Option<(Comparison, Operand)>, ReadError> {
         if self.peek().kind != Kind::Open {
             return Ok(None);
         }

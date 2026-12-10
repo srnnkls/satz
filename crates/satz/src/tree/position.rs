@@ -112,6 +112,59 @@ impl Position {
     }
 }
 
+/// A file's or a generated document's text under its name; immutable, and
+/// shared by the origins of every node parsed from it.
+#[derive(Debug, PartialEq, Eq, Hash)]
+pub struct Source {
+    name: String,
+    text: String,
+}
+
+impl Source {
+    /// The text `text` named `name`.
+    #[must_use]
+    pub fn new(name: impl Into<String>, text: impl Into<String>) -> Self {
+        Self {
+            name: name.into(),
+            text: text.into(),
+        }
+    }
+
+    /// The name, as the caller gave it.
+    #[must_use]
+    pub fn name(&self) -> &str {
+        &self.name
+    }
+
+    /// The whole text.
+    #[must_use]
+    pub fn text(&self) -> &str {
+        &self.text
+    }
+}
+
+/// Why an origin was rejected: its position does not index its source.
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+#[non_exhaustive]
+pub enum OriginError {
+    /// The span ends past the source's text.
+    #[error("{file}: span {span:?} lies outside the text")]
+    OutOfRange {
+        /// The source's name.
+        file: String,
+        /// The span.
+        span: Range<usize>,
+    },
+    /// The span starts or ends inside a character.
+    #[error("{file}: span {span:?} splits a character")]
+    SplitChar {
+        /// The source's name.
+        file: String,
+        /// The span.
+        span: Range<usize>,
+    },
+}
+
 /// Where a node comes from: its file and its position in that file's source.
 ///
 /// Every position satz reports reads the origin; a node's own

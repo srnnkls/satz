@@ -241,6 +241,8 @@ impl Matcher<'_, '_> {
             Op::Min => operands.iter().copied().fold(first, f64::min),
             Op::Max => operands.iter().copied().fold(first, f64::max),
             Op::Sum | Op::Count => operands.iter().sum(),
+            #[expect(clippy::todo, reason = "join publishes text, not a number")]
+            Op::Join { .. } => todo!(),
         })
     }
 

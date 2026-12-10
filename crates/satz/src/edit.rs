@@ -5,6 +5,9 @@
 
 use std::fmt::Write as _;
 use std::ops::Range;
+use std::sync::Arc;
+
+use crate::tree::Source;
 
 /// What an edit does at a captured node.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -99,6 +102,12 @@ pub enum EditError {
         /// The later change's span.
         second: Range<usize>,
     },
+    /// Changes to one file name read two different texts.
+    #[error("{file}: edits read two different texts of the file")]
+    ConflictingSources {
+        /// The file.
+        file: String,
+    },
     /// A change's span lies outside the text or splits a character.
     #[error("{file}: an edit at bytes {span:?} lies outside the text")]
     OutOfRange {
@@ -107,6 +116,27 @@ pub enum EditError {
         /// The span.
         span: Range<usize>,
     },
+}
+
+/// A source's new text, once its changes apply.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Rewrite {
+    /// The source the changes were planned against.
+    pub source: Arc<Source>,
+    /// The source's text with the changes applied.
+    pub text: String,
+}
+
+/// One [`Rewrite`] per source that `changes` change; a change replacing
+/// bytes with the same bytes is dropped.
+///
+/// # Errors
+/// Returns [`EditError::ConflictingSources`] when changes to one file read
+/// two different texts, and the [`EditError`] [`apply`] would.
+#[expect(clippy::todo, reason = "planning needs the source each change carries")]
+pub fn plan(changes: &[Change]) -> Result<Vec<Rewrite>, EditError> {
+    let _ = changes;
+    todo!()
 }
 
 /// `text` with `changes` applied; repeated changes apply once, and inserts
