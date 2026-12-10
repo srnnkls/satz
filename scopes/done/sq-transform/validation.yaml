@@ -1,0 +1,212 @@
+metadata:
+  issue_type: Feature
+  created: 2026-12-02
+  questions_used: 10
+  questions_limit: 5
+  approach: "Generated text is a value; sources travel with origins: Arc<Source> in Origin, expression placeholders, join with count's inputs, edits after group, --raw"
+  source: scope
+
+ambiguity_scan:
+  scope:
+    status: clear
+    gaps: []
+  behavior:
+    status: clear
+    gaps: []
+  data_model:
+    status: clear
+    gaps: []
+  constraints:
+    status: clear
+    gaps: []
+  edge_cases:
+    status: partial
+    gaps: ["non-number expression operands (A001)", "join separator and ordering (A002)"]
+  integration:
+    status: clear
+    gaps: []
+  terminology:
+    status: clear
+    gaps: []
+  conventions:
+    status: clear
+    gaps: []
+
+clarification_sessions:
+  - id: S001
+    timestamp: 2026-12-02T00:00:00Z
+    questions:
+      - id: Q001
+        question: "Where should a node's raw source come from?"
+        answer: "Research and decide"
+        area: data_model
+        doc_updates:
+          - file: scope.md
+            section: Decisions
+            action: "AD-1..AD-4 from research: tree keeps sources, caller records them, NoSource error, stale guard"
+      - id: Q002
+        question: "How should sq generate output such as a TOC or a table built from matches?"
+        answer: "Neither an (emit) form nor a --format flag; research"
+        area: behavior
+        doc_updates:
+          - file: design.md
+            section: Alternatives
+            action: "Printer form and flag rejected; join aggregate selected"
+      - id: Q003
+        question: "Which approach should the scope take?"
+        answer: "Values: recorded sources, join, edits after group, expression placeholders, --raw"
+        area: scope
+        doc_updates:
+          - file: scope.md
+            section: Decisions
+            action: "AD-5..AD-8"
+      - id: Q004
+        question: "Which detailed sections should the scope include?"
+        answer: "Design, API Contract"
+        area: scope
+        doc_updates:
+          - file: design.md
+            section: all
+            action: created
+          - file: scope.md
+            section: API Contract
+            action: added
+      - id: Q005
+        question: "Who should review the scope?"
+        answer: "Default reviewers"
+        area: conventions
+        doc_updates:
+          - file: validation.yaml
+            section: review_config
+            action: set
+
+  - id: S002
+    timestamp: 2026-12-02T00:00:00Z
+    questions:
+      - id: Q006
+        question: "Is join over node captures only, reading the first member row, the right design?"
+        answer: "Research"
+        area: behavior
+        doc_updates:
+          - file: scope.md
+            section: Decisions
+            action: "AD-9: count's inputs, distinct items, template reads only what the item determines"
+          - file: design.md
+            section: Alternatives
+            action: "Join over rows rejected"
+      - id: Q007
+        question: "Should embedders record sources with Tree::with_source, or frontends return them?"
+        answer: "Both bolted on; redesign"
+        area: integration
+        doc_updates:
+          - file: scope.md
+            section: Decisions
+            action: "AD-1..AD-4: Origin holds Arc<Source>, Frontend::parse takes it, Change carries it"
+      - id: Q008
+        question: "Is holding every file's text for the run acceptable?"
+        answer: "Research the clean pipeline"
+        area: constraints
+        doc_updates:
+          - file: scope.md
+            section: Decisions
+            action: "AD-10 with evidence from markdown/builder.rs:823"
+          - file: design.md
+            section: Selected
+            action: "Pipeline stated"
+
+  - id: S003
+    timestamp: 2026-12-03T00:00:00Z
+    questions:
+      - id: Q009
+        question: "Which source do markdown::Document items hold?"
+        answer: "Idiomatic choice: the file's source with file offsets; generated documents hold their own (rustc/swc SourceFile)"
+        area: data_model
+        doc_updates:
+          - file: scope.md
+            section: Decisions
+            action: "AD-2 rewritten, AD-13 added; API Contract lists Document, Frontmatter, Origin changes"
+      - id: Q010
+        question: "Where does the no-write promise end?"
+        answer: "Idiomatic choice: batch preflight, then temporary file and rename per file (LSP versioned edits, editors, sed -i)"
+        area: constraints
+        doc_updates:
+          - file: scope.md
+            section: Decisions
+            action: "AD-4 rewritten; non-goal on file locking"
+
+assumptions:
+  - id: A001
+    area: edge_cases
+    question: "What does an expression placeholder render when an operand is not a number or a division is by 0?"
+    assumed: "Empty text, as an unbound placeholder renders today"
+    load_bearing: false
+    status: assumed
+    source: scope
+  - id: A002
+    area: edge_cases
+    question: "How does join order and separate its members?"
+    assumed: "Distinct nodes in document order, separator \"\\n\" between members, no trailing separator"
+    load_bearing: false
+    status: assumed
+    source: scope
+  - id: A003
+    area: behavior
+    question: "Which inputs does join take?"
+    assumed: "count's inputs: node capture, variable or value capture; items distinct; template reads only what the item determines"
+    load_bearing: true
+    status: revised
+    source: clarify
+  - id: A004
+    area: integration
+    question: "How do trees get their sources?"
+    assumed: "Origin holds Arc<Source>; Frontend::parse takes it; no registration step and no NoSource error"
+    load_bearing: true
+    status: revised
+    source: clarify
+  - id: A005
+    area: constraints
+    question: "Is holding every file's text for the run acceptable?"
+    assumed: "Yes: cross-file joins hold the corpus already and container node texts copy their source spans; one shared text per file adds at most one copy"
+    load_bearing: true
+    status: revised
+    source: clarify
+  - id: A006
+    area: terminology
+    question: "May the placeholder key `source` shadow a node attribute named source?"
+    assumed: "Yes, as text, line, column and lines already do"
+    load_bearing: false
+    status: assumed
+    source: scope
+
+  - id: A007
+    area: constraints
+    question: "What do {@c.source} and --raw return for a file decoded lossily?"
+    assumed: "The decoded text, with replacement characters; writes to it refuse"
+    load_bearing: false
+    status: confirmed
+    source: scope-review
+  - id: A008
+    area: terminology
+    question: "May the built-in key source shadow a node attribute named source in existing rules?"
+    assumed: "Yes; INV-5 names the exception and docs/lint.md the migration"
+    load_bearing: false
+    status: confirmed
+    source: scope-review
+
+review_config:
+  reasoning_effort: high
+  reviewers: [peer-sol6.2, opus, peer-luna6]
+
+review_gate:
+  status: passed
+  reviewers: [peer-gpt6.2-sol, claude-opus, peer-gpt6-luna]
+  reviewed_at: 2026-12-03T08:00:00Z
+  blocking_resolved: 14
+  deferred_nits: []
+  rounds:
+    - initial: .tropos/peer/scope-sq-transform/20261202T160623Z-9ab501/review/
+    - rereview: .tropos/peer/scope-sq-transform/20261203T075314Z-355c3c/rereview/ (12 of 14 resolved; F1, F4 surviving)
+    - rereview: .tropos/peer/scope-sq-transform/20261203T075728Z-533181/rereview2/ (F1, F4 resolved)
+
+notes: |
+  Research basis: template.rs renders trimmed text only; Origin holds file name and span; satz-cli/src/edits.rs re-reads files before applying spans; read.rs rejects edits after group; markdown/document.rs already builds a private Source and derives origins from it; markdown/builder.rs copies container source spans into node.text; Henia's Rust port implements no frontend.

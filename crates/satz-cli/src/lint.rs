@@ -104,7 +104,7 @@ pub(crate) fn run(args: &Args, source: &Source, out: &mut impl Write) -> Result<
     }
     if args.fix {
         let fixes = diagnostics.iter().flat_map(Diagnostic::fixes).cloned();
-        edits::emit(fixes.collect(), true, &mut io::stderr())?;
+        edits::emit(&fixes.collect::<Vec<_>>(), true, &mut io::stderr())?;
     }
     let failing = diagnostics
         .iter()
@@ -169,7 +169,10 @@ fn test(plan: &Plan, environment: &Environment, out: &mut impl Write) -> Result<
     let examples = plan.examples();
     let mut failed = 0;
     for example in examples {
-        let mut tree = markdown.parse("example.md", &example.text);
+        let mut tree = markdown.parse(&Arc::new(satz::tree::Source::new(
+            "example.md",
+            example.text.as_str(),
+        )));
         let root = tree.root().id();
         if let Some(file) = tree.node_mut(root) {
             file.attrs

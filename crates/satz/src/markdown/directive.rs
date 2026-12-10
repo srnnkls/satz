@@ -195,8 +195,7 @@ pub(super) fn faults(doc: &Document) -> Vec<Fault> {
     let mut top = doc
         .value::<Root>(doc.root())
         .and_then(|root| root.ext.get::<BlockFaults>())
-        .map(|faults| faults.0.clone())
-        .unwrap_or_default();
+        .map_or_default(|faults| faults.0.clone());
     let mut labels = Vec::new();
     level_faults(doc, doc.root(), &mut top, &mut labels);
     top.sort_by_key(|fault| fault.offset);

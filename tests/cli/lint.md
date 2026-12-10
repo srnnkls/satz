@@ -240,3 +240,63 @@ docs/build.md:3:1: warning [no-todo] resolve the TODO
 $ satz lint test
 10 lint examples passed
 ```
+
+## Fixes
+
+A rule's fix may replace a `:::toc` block with a `join` of the level-2 sections after it (AC-10).
+
+```scrut
+$ mkdir -p fix && printf '# Guide\n\n:::toc\n:::\n\n## Install\n\n## Usage\n' > fix/toc.md && cat > satz.toml <<'EOF'
+> [[lint.rules]]
+> id = "toc"
+> query = '(file (directive :name "toc") @m (section :level 2 :title ?t :id ?id) @s) (group @m (join @s "- [{?t}](#{?id})" @toc)) (replace @m ":::toc\n{@toc}\n:::")'
+> message = "table of contents"
+> EOF
+```
+
+```scrut
+$ satz lint fix/toc.md --fix 2>&1 && cat fix/toc.md
+fix/toc.md:3:1: warning [toc] table of contents
+edited fix/toc.md
+# Guide
+
+:::toc
+- [Install](#install)
+- [Usage](#usage)
+:::
+
+## Install
+
+## Usage
+```
+
+A grouped fix with a constant message, located at the file, prints one finding and applies the edits of every row behind it: both level-1 headings get their count (AC-14).
+
+```scrut
+$ printf '# One\n\n```sh\nmake\n```\n\n# Two\n\nText.\n' > fix/count.md && cat > satz.toml <<'EOF'
+> [[lint.rules]]
+> id = "code-count"
+> query = '(file (heading :level 1) @h (code :inline false)? @c) @f (group @h (count @c @n)) (insert-after @h "\n\n{@n} code blocks")'
+> message = "headings lack a code count"
+> at = "@f"
+> EOF
+```
+
+````scrut
+$ satz lint fix/count.md --fix 2>&1 && cat fix/count.md
+fix/count.md:1:1: warning [code-count] headings lack a code count
+edited fix/count.md
+# One
+
+1 code blocks
+
+```sh
+make
+```
+
+# Two
+
+0 code blocks
+
+Text.
+````

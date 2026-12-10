@@ -356,14 +356,16 @@ impl Query {
         }
         self.check_sorts(&mentions)?;
         self.check_edit_vars(&mentions)?;
-        let mut uses = self.group.as_ref().map(Group::uses).unwrap_or_default();
+        self.check_grouped_edits()?;
+        let mut uses = self.group.as_ref().map_or_default(Group::uses);
         self.output_uses(&mut uses);
         check_variables(&mentions, &scopes, &uses)?;
         self.check_absent(&mentions, &scopes, root, &absent_scopes)?;
         self.check_connected(&mentions, &absent_scopes)
     }
 
-    /// Fails when an edit's template names a `?variable` no pattern binds.
+    /// Fails when an edit's template or an expression placeholder names a
+    /// `?variable` no pattern binds.
     fn check_edit_vars(&self, mentions: &[Mention]) -> Result<(), ReadError> {
         for edit in &self.edits {
             let unbound = placeholders(&edit.template).into_iter().find(|p| {
@@ -381,6 +383,99 @@ impl Query {
                         unbound.name
                     ),
                 ));
+            }
+        }
+        let unbound = self.computed.iter().find(|(name, _)| {
+            !mentions
+                .iter()
+                .any(|m| m.name == *name && m.binds() && !m.negated)
+        });
+        if let Some((name, at)) = unbound {
+            return Err(ReadError::new(
+                ReadErrorKind::Unbound,
+                *at,
+                format!("the expression reads ?{name}, which no pattern binds"),
+            )
+            .with_hint(format!(
+                "bind ?{name} in a pattern, as in (heading :level ?{name})"
+            )));
+        }
+        Ok(())
+    }
+
+    /// Fails when a lint `message`, whose text sits at `place`, reads a
+    /// variable other than a group key.
+    pub(crate) fn check_grouped_message(
+        &self,
+        message: &str,
+        place: &super::Place,
+    ) -> Result<(), ReadError> {
+        let Some(group) = &self.group else {
+            return Ok(());
+        };
+        match self.dropped_var(group, message, place) {
+            Some((name, pos)) => Err(ReadError::new(
+                ReadErrorKind::Unbound,
+                pos,
+                format!("the message reads {name}, which the group drops"),
+            )
+            .with_hint("read a group key, an aggregate output, a $param or a capture")),
+            None => Ok(()),
+        }
+    }
+
+    /// The first variable `template`, whose text sits at `place`, reads
+    /// other than a group key, at its offset.
+    fn dropped_var(
+        &self,
+        group: &Group,
+        template: &str,
+        place: &super::Place,
+    ) -> Option<(String, usize)> {
+        placeholders(template)
+            .iter()
+            .filter(|p| p.sigil == Sigil::Var)
+            .map(|p| (p.name, place.offset(p.span.start)))
+            .chain(
+                self.computed
+                    .iter()
+                    .filter(|(_, pos)| place.contains(template, *pos))
+                    .map(|(var, pos)| (var.as_str(), *pos)),
+            )
+            .find(|(var, _)| !group.keys.iter().any(|k| k.input.var() == Some(var)))
+            .map(|(var, pos)| (format!("?{var}"), pos))
+    }
+
+    /// Fails when an edit after `(group …)` reads a variable other than a
+    /// group key, or a capture other than its target, a key or an aggregate
+    /// output.
+    fn check_grouped_edits(&self) -> Result<(), ReadError> {
+        let Some(group) = &self.group else {
+            return Ok(());
+        };
+        for edit in &self.edits {
+            let (place, template) = (&edit.place, edit.template.as_str());
+            let dropped = self.dropped_var(group, template, place).or_else(|| {
+                placeholders(template)
+                    .iter()
+                    .filter(|p| p.sigil == Sigil::Capture)
+                    .find(|p| {
+                        p.name != edit.capture
+                            && !group.is_output(p.name)
+                            && !group.keys.iter().any(|k| k.input.capture() == Some(p.name))
+                    })
+                    .map(|p| (format!("@{}", p.name), place.offset(p.span.start)))
+            });
+            if let Some((name, pos)) = dropped {
+                return Err(ReadError::new(
+                    ReadErrorKind::Unbound,
+                    pos,
+                    format!("the edit template reads {name}, which the group drops"),
+                )
+                .with_hint(format!(
+                    "read a group key, an aggregate output, a $param or @{}",
+                    edit.capture
+                )));
             }
         }
         Ok(())

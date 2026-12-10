@@ -1,5 +1,8 @@
+use std::sync::Arc;
+
 use super::super::testing::parse;
 use super::super::{Document, RenderFormat};
+use crate::tree::Source;
 use RenderFormat::{Keep, Markdown, Xml};
 
 /// henia's rendered documents: name, source, format and output.
@@ -148,7 +151,11 @@ fn documents_render_in_each_format() {
 #[test]
 fn markdown_format_quotes_and_escapes_labels() {
     let mut doc = parse("a.md", ":x[y]{a=\"t\\u0085b\" k=\"*_[x]<\"}\n");
-    assert!(doc.render(Markdown).is_empty());
+    assert!(
+        doc.render(Markdown).is_empty(),
+        "{:?}",
+        doc.render(Markdown)
+    );
     assert_eq!(
         doc.to_string(),
         "**x a=\"t\\u0085b\" k=\"\\*\\_\\[x\\]&lt;\":** y\n"
@@ -169,7 +176,11 @@ fn invalid_markup_is_located_in_the_source() {
         "::x{a=}",
         "::x{k=1 k=2 bad=}",
     ] {
-        let mut doc = Document::parse("skill.md", &format!("intro\n\n{text}\n")).value;
+        let mut doc = Document::parse(
+            &Arc::new(Source::new("skill.md", format!("intro\n\n{text}\n"))),
+            0,
+        )
+        .value;
         let problems = doc.render(Xml);
         assert!(!problems.is_empty(), "{text:?}");
         for problem in &problems {
@@ -180,7 +191,11 @@ fn invalid_markup_is_located_in_the_source() {
 
 #[test]
 fn every_failing_block_is_reported_in_source_order() {
-    let mut doc = Document::parse("a.md", ":x[y]{a=}\n\nfine\n\n:z[w]{b=}\n").value;
+    let mut doc = Document::parse(
+        &Arc::new(Source::new("a.md", ":x[y]{a=}\n\nfine\n\n:z[w]{b=}\n")),
+        0,
+    )
+    .value;
     let lines: Vec<_> = doc.render(Xml).iter().map(|p| p.origin.line()).collect();
     assert_eq!(lines, [Some(1), Some(5)]);
 }
@@ -195,10 +210,10 @@ fn rendering_keep_is_idempotent() {
         "- :::n{#i .c}\n  ::l[t]{k=\"a b\"}\n  :::\n",
     ] {
         let mut doc = parse("a.md", text);
-        assert!(doc.render(Keep).is_empty());
+        assert!(doc.render(Keep).is_empty(), "{:?}", doc.render(Keep));
         let once = doc.to_string();
         let mut again = parse("a.md", &once);
-        assert!(again.render(Keep).is_empty());
+        assert!(again.render(Keep).is_empty(), "{:?}", again.render(Keep));
         assert_eq!(again.to_string(), once, "{text:?}");
     }
 }
@@ -225,5 +240,5 @@ fn unwrapping_an_absent_directive_changes_nothing() {
     let mut doc = parse("skill.md", text);
     let head = doc.unwrap_directive("head");
     assert_eq!(doc.to_string(), text);
-    assert!(head.children.is_empty());
+    assert!(head.children.is_empty(), "{:?}", head.children);
 }

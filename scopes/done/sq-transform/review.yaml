@@ -1,0 +1,16 @@
+reviews:
+  - wave: final-integration
+    run: .tropos/peer/sq-transform/20261210T104742Z-0693df/final-review
+    reviewers: [claude-opus]
+    target: 201c8d8..830cedb
+    findings:
+      - {id: R1, severity: medium, summary: "Grouped lint messages skipped the TR-3 dropped-variable check", status: fixed}
+      - {id: R2, severity: medium, summary: "Template error carets drifted left by one byte per escape", status: fixed}
+      - {id: R3, severity: medium, summary: "{@r.source} on a data row read a source column; --raw printed nothing for rows", status: fixed}
+      - {id: R4, severity: medium, summary: "A malformed {( placeholder was written as literal text", status: fixed}
+      - {id: X1, source: scope-author advice, summary: "Link and image spans covered only the label", status: fixed}
+      - {id: X2, source: scope-author advice, summary: "stale/ scrut block hung without the binary", status: fixed}
+    deferred:
+      - "Inline rule message errors report offset 0 (lint/load.rs inline clamps offsets before the query text); predates this change"
+    readiness: ready
+    validation: "cargo test 259+10 pass; mise run cli 80/80; mise run parity 199/199; loqui:check clean; cargo +1.98.1 build ok; std::fs call sites in crates/satz/src unchanged (6)"

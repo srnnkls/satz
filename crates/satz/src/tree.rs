@@ -11,7 +11,7 @@ use std::fmt;
 use std::iter::FusedIterator;
 use std::num::NonZeroU32;
 
-pub use position::{EmptyFile, Origin, Position, PositionError};
+pub use position::{Origin, OriginError, Position, PositionError, Source};
 
 /// The node kind of malformed input a frontend met.
 pub const PROBLEM: &str = "problem";
@@ -245,6 +245,15 @@ impl<'a> NodeRef<'a> {
         &self.slot().node
     }
 
+    /// The node's text in its source: the span its origin's position
+    /// covers, or the whole source without a position.
+    #[must_use]
+    pub fn source(self) -> &'a str {
+        let origin = &self.node().origin;
+        let text = origin.source().text();
+        origin.position().map_or(text, |at| &text[at.span()])
+    }
+
     /// The node's index among its parent's children; 0 for the root.
     #[must_use]
     pub fn index(self) -> usize {
@@ -395,10 +404,12 @@ impl FusedIterator for Problems<'_> {}
 
 #[cfg(test)]
 mod tests {
+    use std::sync::Arc;
+
     use super::*;
 
     fn origin() -> Origin {
-        Origin::new("a.md", None).unwrap()
+        Origin::new(Arc::new(Source::new("a.md", "")), None).unwrap()
     }
 
     fn node(kind: &str) -> Node {
@@ -494,7 +505,11 @@ mod tests {
         let body = Position::new(120..131, 10..=10, 1).unwrap();
         let mut heading = Node::new(
             "heading",
-            Origin::new("a.md", Some(body.shifted(4))).unwrap(),
+            Origin::new(
+                Arc::new(Source::new("a.md", " ".repeat(131))),
+                Some(body.shifted(4)),
+            )
+            .unwrap(),
         );
         heading.position = Some(body);
         assert_eq!(heading.position.as_ref().map(Position::line), Some(10));

@@ -6,8 +6,8 @@ use std::fmt;
 
 use super::{RuleId, Severity};
 use crate::query::{
-    Defines, Kind, ParamKind, Query, ReadError, ReadErrorKind, Reader, Schema, Token, suggest,
-    unexpected,
+    Defines, Kind, ParamKind, Place, Query, ReadError, ReadErrorKind, Reader, Schema, Token,
+    suggest, unexpected,
 };
 use crate::template::{Sigil, placeholders};
 
@@ -17,8 +17,8 @@ pub(crate) struct Rule {
     pub(crate) id: RuleId,
     /// Warning unless `:severity error`.
     pub(crate) severity: Severity,
-    /// The message template, with `{@capture}`, `{?var}` and `{$param}`
-    /// placeholders.
+    /// The message template, with `{@capture}`, `{?var}`, `{$param}` and
+    /// `{(op operand…)}` placeholders.
     pub(crate) message: String,
     /// The captures a finding points at, the first one bound winning.
     pub(crate) at: Vec<String>,
@@ -147,13 +147,11 @@ fn rule(reader: &mut Reader<'_>, source: &str, open: &Token) -> Result<Rule, Rea
         .take()
         .filter(|m| !m.is_empty())
         .ok_or_else(|| ReadError::syntax(open.pos, format!("rule {} needs a :message", id.text)))?;
-    reader.printed = placeholders(&message)
-        .into_iter()
-        .filter(|p| p.sigil == Sigil::Var)
-        .map(|p| p.name.to_owned())
-        .collect();
+    reader.printed.clear();
+    reader.template(&message, &head.message_place)?;
     let start = reader.peek().pos;
     let mut query = reader.query(Kind::Close)?;
+    query.check_grouped_message(&message, &head.message_place)?;
     let close = reader.next();
     query.set_source(
         source
@@ -181,6 +179,8 @@ fn rule(reader: &mut Reader<'_>, source: &str, open: &Token) -> Result<Rule, Rea
 struct Head {
     severity: Option<Severity>,
     message: Option<String>,
+    /// Where the message's text sits in the source.
+    message_place: Place,
     at: Vec<String>,
     related: Vec<String>,
     focus: Option<String>,
@@ -207,7 +207,10 @@ impl Head {
                 let invalid = |_| ReadError::syntax(value.pos, ":severity is warning or error");
                 self.severity = Some(severity.map_err(invalid)?);
             }
-            "message" => self.message = Some(expect(&[Kind::String], "a \"message\"")?),
+            "message" => {
+                self.message = Some(expect(&[Kind::String], "a \"message\"")?);
+                self.message_place = value.place();
+            }
             "at" | "related" => {
                 let want = format!("a @capture for :{}", key.text);
                 let mut captures = vec![expect(&[Kind::Capture], &want)?];

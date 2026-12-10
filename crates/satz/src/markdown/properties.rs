@@ -5,8 +5,11 @@
 use proptest::prelude::*;
 use proptest::test_runner::Config;
 
+use std::sync::Arc;
+
 use super::{Document, Markdown};
 use crate::frontend::Frontend as _;
+use crate::tree::Source;
 
 const PREFIXES: &[&str] = &[
     " ", "  ", "   ", "    ", "\t", " \t", "  \t", "   \t", "\t ", "> ", ">", ">\t", "- ", "-\t",
@@ -99,7 +102,7 @@ fn config() -> Config {
 }
 
 fn reads(text: &str) {
-    let tree = Markdown::new().parse("doc.md", text);
+    let tree = Markdown::new().parse(&Arc::new(Source::new("doc.md", text)));
     for node in tree.root().descendants() {
         if let Some(position) = &node.node().position {
             assert!(position.span().end <= text.len(), "{position:?}");
@@ -108,7 +111,9 @@ fn reads(text: &str) {
 }
 
 fn written(text: &str) -> String {
-    Document::parse("doc.md", text).value.to_string()
+    Document::parse(&Arc::new(Source::new("doc.md", text)), 0)
+        .value
+        .to_string()
 }
 
 /// Byte for byte but for NUL, which reads as U+FFFD.

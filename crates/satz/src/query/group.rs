@@ -3,10 +3,11 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use super::check::Mention;
-use super::lex::{Kind, Token};
-use super::pattern::{Comparison, Operand, Pattern};
+use super::lex::{Kind, Place, Token};
+use super::pattern::{Check, Comparison, Operand, Pattern};
 use super::read::{Reader, suggest, unexpected};
 use super::{Query, ReadError, ReadErrorKind};
+use crate::template::{Sigil, placeholders};
 
 #[derive(Debug, Clone)]
 pub(super) struct Group {
@@ -44,16 +45,23 @@ impl Input {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub(super) enum Op {
     Count,
     Sum,
     Min,
     Max,
+    /// The input's items, each through `template`, between `separator`s;
+    /// `place` is where the template's text sits in the source.
+    Join {
+        template: Option<String>,
+        separator: Option<String>,
+        place: Place,
+    },
 }
 
 impl Op {
-    const NAMES: [&str; 4] = ["count", "sum", "min", "max"];
+    const NAMES: [&str; 5] = ["count", "sum", "min", "max", "join"];
 
     fn from_name(name: &str) -> Option<Self> {
         match name {
@@ -61,18 +69,29 @@ impl Op {
             "sum" => Some(Self::Sum),
             "min" => Some(Self::Min),
             "max" => Some(Self::Max),
+            "join" => Some(Self::Join {
+                template: None,
+                separator: None,
+                place: Place::default(),
+            }),
             _ => None,
         }
     }
 
-    pub(super) fn name(self) -> &'static str {
-        Self::NAMES[self as usize]
+    pub(super) fn name(&self) -> &'static str {
+        match self {
+            Self::Count => "count",
+            Self::Sum => "sum",
+            Self::Min => "min",
+            Self::Max => "max",
+            Self::Join { .. } => "join",
+        }
     }
 
     /// The node keys the aggregate reads from a capture.
-    fn keys(self) -> &'static [&'static str] {
+    fn keys(&self) -> &'static [&'static str] {
         match self {
-            Self::Count => &[],
+            Self::Count | Self::Join { .. } => &[],
             Self::Sum => &["words", "lines", "chars"],
             Self::Min | Self::Max => &["words", "lines", "chars", "level"],
         }
@@ -134,7 +153,7 @@ impl Reader<'_> {
 
     fn aggregate(&mut self) -> Result<Aggregate, ReadError> {
         let op_token = self.next();
-        let op = Op::from_name(&op_token.text)
+        let mut op = Op::from_name(&op_token.text)
             .filter(|_| op_token.kind == Kind::Symbol)
             .ok_or_else(|| {
                 ReadError::syntax(
@@ -143,10 +162,26 @@ impl Reader<'_> {
                 )
                 .with_hint(suggest(&op_token.text, &Op::NAMES))
             })?;
-        let key = self.aggregate_key(op)?;
-        let input = self.aggregate_input(op, key.as_deref())?;
-        let out = self.aggregate_out(op)?;
-        let filter = self.aggregate_filter(op)?;
+        let key = self.aggregate_key(&op)?;
+        let input = self.aggregate_input(&op, key.as_deref())?;
+        if let Op::Join {
+            template,
+            separator,
+            place,
+        } = &mut op
+            && self.peek().kind == Kind::String
+        {
+            let text = self.next();
+            *place = text.place();
+            self.text_params(&text.text);
+            self.template(&text.text, place)?;
+            *template = Some(text.text);
+            if self.peek().kind == Kind::String {
+                *separator = Some(self.next().text);
+            }
+        }
+        let out = self.aggregate_out(&op)?;
+        let filter = self.aggregate_filter(&op)?;
         let close = self.next();
         if close.kind != Kind::Close {
             return Err(unexpected(&close, &format!(") closing ({}", op.name())));
@@ -161,7 +196,7 @@ impl Reader<'_> {
         })
     }
 
-    fn aggregate_key(&mut self, op: Op) -> Result<Option<String>, ReadError> {
+    fn aggregate_key(&mut self, op: &Op) -> Result<Option<String>, ReadError> {
         if self.peek().kind != Kind::Key {
             return Ok(None);
         }
@@ -171,7 +206,7 @@ impl Reader<'_> {
             return Ok(Some(token.text));
         }
         let hint = if keys.is_empty() {
-            "count takes no key; it counts nodes or values".to_owned()
+            format!("{name} takes no key; it reads nodes or values")
         } else {
             format!("({name} ...) takes :{}", keys.join(" :"))
         };
@@ -182,7 +217,7 @@ impl Reader<'_> {
         .with_hint(hint))
     }
 
-    fn aggregate_input(&mut self, op: Op, key: Option<&str>) -> Result<Input, ReadError> {
+    fn aggregate_input(&mut self, op: &Op, key: Option<&str>) -> Result<Input, ReadError> {
         let operand = self.next();
         let name = op.name();
         match operand.kind {
@@ -199,7 +234,7 @@ impl Reader<'_> {
             }
             Kind::Var => {
                 let v = &operand.text;
-                if op == Op::Sum {
+                if *op == Op::Sum {
                     return Err(ReadError::syntax(
                         operand.pos,
                         format!("(sum ...) takes a @capture, not ?{v}"),
@@ -222,13 +257,15 @@ impl Reader<'_> {
         }
     }
 
-    fn aggregate_out(&mut self, op: Op) -> Result<Option<String>, ReadError> {
+    fn aggregate_out(&mut self, op: &Op) -> Result<Option<String>, ReadError> {
         let next = self.peek().clone();
         match next.kind {
             Kind::Capture => {
                 self.next();
                 self.value(&next)?;
-                self.numbers.insert(next.text.clone());
+                if !matches!(op, Op::Join { .. }) {
+                    self.numbers.insert(next.text.clone());
+                }
                 Ok(Some(next.text))
             }
             Kind::Var => {
@@ -245,11 +282,15 @@ impl Reader<'_> {
         }
     }
 
-    fn aggregate_filter(&mut self, op: Op) -> Result<Option<(Comparison, Operand)>, ReadError> {
+    fn aggregate_filter(&mut self, op: &Op) -> Result<Option<(Comparison, Operand)>, ReadError> {
         if self.peek().kind != Kind::Open {
             return Ok(None);
         }
-        self.next();
+        let open = self.next();
+        if matches!(op, Op::Join { .. }) {
+            return Err(ReadError::syntax(open.pos, "(join ...) takes no filter")
+                .with_hint("filter the group with another aggregate, as in (count @c @n (>= 1))"));
+        }
         let form = self.next();
         let symbol = if form.kind == Kind::Direct {
             ">"
@@ -346,6 +387,14 @@ impl Group {
                     }
                 }
             }
+            if let Op::Join {
+                template: Some(template),
+                place,
+                ..
+            } = &aggregate.op
+            {
+                context.item(&self.keys, &aggregate.input, template, place)?;
+            }
         }
         Ok(())
     }
@@ -400,6 +449,105 @@ impl Context<'_> {
         }
         Ok(self.query.values.contains(name))
     }
+
+    /// Fails unless the join `template` over `input`, whose text sits at
+    /// `place`, reads only what each item determines, group keys and params.
+    fn item(
+        &self,
+        keys: &[GroupKey],
+        input: &Input,
+        template: &str,
+        place: &Place,
+    ) -> Result<(), ReadError> {
+        let determined = match input {
+            Input::Capture(name, false) => determined(&self.query.members, name),
+            _ => BTreeSet::new(),
+        };
+        let reads_var = |var: &str| {
+            input.var() == Some(var)
+                || determined.contains(var)
+                || keys.iter().any(|k| k.input.var() == Some(var))
+        };
+        let reads_capture = |name: &str| {
+            input.capture() == Some(name) || keys.iter().any(|k| k.input.capture() == Some(name))
+        };
+        let placeholders = placeholders(template);
+        let vars = placeholders
+            .iter()
+            .filter(|p| p.sigil == Sigil::Var)
+            .map(|p| (p.name, place.offset(p.span.start)))
+            .chain(
+                self.query
+                    .computed
+                    .iter()
+                    .filter(|(_, pos)| place.contains(template, *pos))
+                    .map(|(var, pos)| (var.as_str(), *pos)),
+            );
+        let read = |name: String, pos: usize| {
+            let item = match input {
+                Input::Var(var) => format!("?{var}"),
+                Input::Capture(name, _) => format!("@{name}"),
+            };
+            ReadError::new(
+                ReadErrorKind::Unbound,
+                pos,
+                format!("the join template reads {name}, which its item {item} does not determine"),
+            )
+            .with_hint(
+                "read the item, a variable its pattern binds by a key, a group key or a $param",
+            )
+        };
+        for (var, pos) in vars {
+            if !reads_var(var) {
+                return Err(read(format!("?{var}"), pos));
+            }
+        }
+        for p in &placeholders {
+            if p.sigil == Sigil::Capture && !reads_capture(p.name) {
+                return Err(read(format!("@{}", p.name), place.offset(p.span.start)));
+            }
+        }
+        Ok(())
+    }
+}
+
+/// The variables every pattern capturing `name` binds by the same key, in
+/// every alternative.
+fn determined(members: &[Pattern], name: &str) -> BTreeSet<String> {
+    fn find<'p>(pattern: &'p Pattern, name: &str, found: &mut Vec<&'p Pattern>) {
+        if pattern.capture.as_deref() == Some(name) {
+            found.push(pattern);
+        }
+        for child in children(pattern) {
+            find(child, name, found);
+        }
+    }
+    fn binds(pattern: &Pattern) -> BTreeSet<(&str, &str)> {
+        let mut pairs: BTreeSet<(&str, &str)> = pattern
+            .attrs
+            .iter()
+            .filter_map(|a| match &a.check {
+                Check::Bind(var) => Some((a.key.as_str(), var.as_str())),
+                _ => None,
+            })
+            .collect();
+        pairs.extend(shared(pattern.alts.iter().map(binds)));
+        pairs
+    }
+    fn shared<'p>(
+        mut sets: impl Iterator<Item = BTreeSet<(&'p str, &'p str)>>,
+    ) -> BTreeSet<(&'p str, &'p str)> {
+        let first = sets.next().unwrap_or_default();
+        sets.fold(first, |all, set| all.intersection(&set).copied().collect())
+    }
+    let mut found = Vec::new();
+    for pattern in members {
+        find(pattern, name, &mut found);
+    }
+    shared(found.into_iter().map(binds))
+        .into_iter()
+        .map(|(_, var)| var.to_owned())
+        .collect()
 }
 
 /// The captures under `*` or `+`, which hold several nodes per match.

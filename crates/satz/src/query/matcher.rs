@@ -905,8 +905,7 @@ impl<'q, 't> Matcher<'q, 't> {
         self.env
             .params
             .get(name)
-            .map(ToString::to_string)
-            .unwrap_or_default()
+            .map_or_default(ToString::to_string)
     }
 }
 

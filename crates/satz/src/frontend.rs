@@ -9,7 +9,7 @@ use std::slice;
 use std::sync::Arc;
 
 use crate::query::{Schema, SchemaError, SchemaSpec};
-use crate::tree::Tree;
+use crate::tree::{Source, Tree};
 
 /// A file format: its name, the extensions it claims and its parser.
 ///
@@ -22,9 +22,9 @@ pub trait Frontend: Send + Sync + fmt::Debug {
     /// The extensions it claims, without the dot, such as `md`.
     fn extensions(&self) -> &[&str];
 
-    /// Parses `text` of `file` into a tree under a file node. Malformed input
-    /// becomes `problem` nodes; parsing never fails outright.
-    fn parse(&self, file: &str, text: &str) -> Tree;
+    /// Parses `source` into a tree under a file node whose nodes share it.
+    /// Malformed input becomes `problem` nodes; parsing never fails outright.
+    fn parse(&self, source: &Arc<Source>) -> Tree;
 
     /// The node types and keys its trees hold beyond the core schema's.
     fn schema(&self) -> SchemaSpec {
@@ -247,8 +247,11 @@ mod tests {
             self.extensions
         }
 
-        fn parse(&self, file: &str, _: &str) -> Tree {
-            Tree::new(Node::new(self.name, Origin::new(file, None).unwrap()))
+        fn parse(&self, source: &Arc<Source>) -> Tree {
+            Tree::new(Node::new(
+                self.name,
+                Origin::new(Arc::clone(source), None).unwrap(),
+            ))
         }
     }
 
@@ -283,8 +286,11 @@ mod tests {
             &["html"]
         }
 
-        fn parse(&self, file: &str, _: &str) -> Tree {
-            Tree::new(Node::new("file", Origin::new(file, None).unwrap()))
+        fn parse(&self, source: &Arc<Source>) -> Tree {
+            Tree::new(Node::new(
+                "file",
+                Origin::new(Arc::clone(source), None).unwrap(),
+            ))
         }
 
         fn schema(&self) -> SchemaSpec {
@@ -338,7 +344,10 @@ mod tests {
 
     #[test]
     fn a_frontend_parses_through_the_registry() {
-        let tree = registry().by_name("markdown").unwrap().parse("a.md", "# A");
+        let tree = registry()
+            .by_name("markdown")
+            .unwrap()
+            .parse(&Arc::new(Source::new("a.md", "# A")));
         assert_eq!(tree.root().node().kind, "markdown");
     }
 

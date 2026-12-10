@@ -3,6 +3,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::error::Error as _;
 use std::fmt::Write as _;
+use std::sync::Arc;
 
 use super::header::{Fault, Header};
 use super::module::{Module, Rule};
@@ -10,7 +11,7 @@ use super::{CompileError, Expect, InlineRule, Layer, RuleId, Spec};
 use crate::frontend::Frontend;
 use crate::markdown::{Frontmatter, Markdown};
 use crate::query::{Defines, ReadError, Schema, Table, Value};
-use crate::tree::{NodeRef, Tree};
+use crate::tree::{NodeRef, Source, Tree};
 
 /// satz's std modules by name within the std prefix.
 const STD: [(&str, &str); 4] = [
@@ -159,13 +160,12 @@ impl<'a> Loader<'a> {
             module: name.to_owned(),
             message,
         };
-        let tree = self.markdown.parse(name, text);
+        let file = Arc::new(Source::new(name, text));
+        let tree = self.markdown.parse(&file);
         if let Some(problem) = tree.problems().next() {
             return Err(malformed(problem.node().text.clone()));
         }
-        let root = Frontmatter::parse(name, text)
-            .value
-            .and_then(|head| head.root);
+        let root = Frontmatter::parse(&file).value.and_then(|head| head.root);
         let header = Header::read(root.as_ref(), self.meta_keys).map_err(|fault| match fault {
             Fault::UnknownKey(key) => CompileError::UnknownMetaKey {
                 module: name.to_owned(),
@@ -352,18 +352,13 @@ fn samples(tree: &Tree) -> BTreeMap<String, Vec<Sample>> {
             Some("passes") => Expect::Passes,
             _ => continue,
         };
-        let settings = code
-            .node()
-            .attrs
-            .get("info")
-            .map(|info| {
-                info.split_whitespace()
-                    .skip(1)
-                    .filter_map(|field| field.split_once('='))
-                    .map(|(key, value)| (key.to_owned(), value.to_owned()))
-                    .collect()
-            })
-            .unwrap_or_default();
+        let settings = code.node().attrs.get("info").map_or_default(|info| {
+            info.split_whitespace()
+                .skip(1)
+                .filter_map(|field| field.split_once('='))
+                .map(|(key, value)| (key.to_owned(), value.to_owned()))
+                .collect()
+        });
         let id = rule.node().attrs.get("title").cloned().unwrap_or_default();
         samples.entry(id).or_default().push(Sample {
             line: content_line(code),

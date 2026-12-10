@@ -74,7 +74,8 @@ guide.md:9:4: warning [duplicate-heading] heading repeated; first occurrence on 
 ## Documentation
 
 - [satz query](docs/query.md): the sq language, its node types, values,
-  captures, grouping, output and regular expressions.
+  captures, grouping, edits and generated text, output and regular
+  expressions.
 - [satz lint](docs/lint.md): `satz.toml`, inline rules, rule modules and
   their layers, similarity and JSON output.
 - [Std rules](docs/rules.md): the rules satz ships.

@@ -36,6 +36,31 @@ pub(crate) struct Token {
     /// For a regexp a define expands: each named group's binding, `?var`
     /// or `=value`.
     pub(super) groups: BTreeMap<String, String>,
+    /// For a string: the text offsets of its escaped characters.
+    escapes: Vec<usize>,
+}
+
+/// Where a string's text sits in the source.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub(crate) struct Place {
+    /// The source offset after the opening quote.
+    at: usize,
+    /// The text offsets of escaped characters, each one source byte longer
+    /// than its text.
+    escapes: Vec<usize>,
+}
+
+impl Place {
+    /// The source offset of the text offset `offset`.
+    pub(crate) fn offset(&self, offset: usize) -> usize {
+        self.at + offset + self.escapes.partition_point(|&e| e < offset)
+    }
+
+    /// Whether the source offset `pos` lies within `text`, the string's
+    /// text.
+    pub(crate) fn contains(&self, text: &str, pos: usize) -> bool {
+        (self.at..self.offset(text.len())).contains(&pos)
+    }
 }
 
 impl Token {
@@ -47,6 +72,15 @@ impl Token {
             lo: 0.0,
             hi: 0.0,
             groups: BTreeMap::new(),
+            escapes: Vec::new(),
+        }
+    }
+
+    /// Where the text of a string token sits in the source.
+    pub(crate) fn place(&self) -> Place {
+        Place {
+            at: self.pos + 1,
+            escapes: self.escapes.clone(),
         }
     }
 
@@ -167,8 +201,10 @@ pub(super) fn lex(source: &str) -> Result<Vec<Token>, ReadError> {
                 i = end;
             }
             b'"' => {
-                let (text, end) = string(source, i)?;
-                tokens.push(Token::new(Kind::String, text, i));
+                let (text, escapes, end) = string(source, i)?;
+                let mut token = Token::new(Kind::String, text, i);
+                token.escapes = escapes;
+                tokens.push(token);
                 i = end;
             }
             b'0'..=b'9' => i = lex_number(source, i, &mut tokens),
@@ -187,20 +223,24 @@ pub(super) fn lex(source: &str) -> Result<Vec<Token>, ReadError> {
     Ok(tokens)
 }
 
-/// The string starting with the quote at `start`, and the offset after its
-/// closing quote.
-fn string(source: &str, start: usize) -> Result<(String, usize), ReadError> {
+/// The string starting with the quote at `start`, the text offsets of its
+/// escaped characters, and the offset after its closing quote.
+fn string(source: &str, start: usize) -> Result<(String, Vec<usize>, usize), ReadError> {
     let mut text = String::new();
+    let mut escaped_at = Vec::new();
     let mut chars = source[start + 1..].char_indices();
     while let Some((at, c)) = chars.next() {
         match c {
-            '"' => return Ok((text, start + 1 + at + 1)),
-            '\\' => match chars.next() {
-                Some((_, 'n')) => text.push('\n'),
-                Some((_, 't')) => text.push('\t'),
-                Some((_, escaped)) => text.push(escaped),
-                None => text.push('\\'),
-            },
+            '"' => return Ok((text, escaped_at, start + 1 + at + 1)),
+            '\\' => {
+                escaped_at.push(text.len());
+                match chars.next() {
+                    Some((_, 'n')) => text.push('\n'),
+                    Some((_, 't')) => text.push('\t'),
+                    Some((_, escaped)) => text.push(escaped),
+                    None => text.push('\\'),
+                }
+            }
             c => text.push(c),
         }
     }

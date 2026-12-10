@@ -6,7 +6,7 @@ use std::sync::Arc;
 
 use super::predicate::{Facts, fact_kind};
 use super::{CORPUS, Hit, Table};
-use crate::tree::{Node, NodeId, NodeRef, Origin, Tree};
+use crate::tree::{Node, NodeId, NodeRef, Origin, Source, Tree};
 
 /// The node type holding the data table rows.
 const DATA: &str = "data";
@@ -37,7 +37,7 @@ pub(super) fn data_tree(tables: &BTreeMap<String, Table>, facts: &Facts) -> Opti
     if tables.is_empty() && facts.values().all(BTreeSet::is_empty) {
         return None;
     }
-    let origin = Origin::named(&Arc::from(""), None);
+    let origin = Origin::within(&Arc::new(Source::new("-", "")), None);
     let mut tree = Tree::new(Node::new(CORPUS, origin.clone()));
     let holder = tree
         .append(tree.root().id(), Node::new(DATA, origin.clone()))

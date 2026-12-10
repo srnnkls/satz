@@ -1,0 +1,20 @@
+checkpoint:
+  scope_name: sq-transform
+  scope_path: scopes/active/sq-transform
+  branch: feat/sq-transform
+  last_commit: 7e00cb8
+  updated_at: 2026-12-10T10:48:00Z
+  batch:
+    number: 4
+    tasks: [SQT-010]
+    phase: complete
+    status: completed
+  routing_snapshot:
+    epoch_id: 20261210T104742Z-0693df
+    tester: {agent: claude-opus, effort: inherit, class: native}
+    implementer: {agent: claude-opus, effort: inherit, class: native}
+    reviewer:
+      agents:
+        - {agent: claude-opus, effort: inherit, class: native}
+  reports:
+    implementer: {SQT-001: .tropos/peer/sq-transform/20261210T104742Z-0693df/b1-implementer-SQT-001}

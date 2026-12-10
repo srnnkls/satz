@@ -1,18 +1,21 @@
 //! Helpers shared by the document editor's tests.
 
 use super::{Document, Item};
-use crate::tree::Origin;
+use std::sync::Arc;
+
+use crate::tree::{Origin, Source};
 
 /// A constructed item of `kind` with `text`.
 pub(super) fn item(kind: &str, text: &str) -> Item {
-    let mut item = Item::new(kind, Origin::new("new.md", None).expect("a file name"));
+    let source = Arc::new(Source::new("new.md", ""));
+    let mut item = Item::new(kind, Origin::new(source, None).expect("no position"));
     text.clone_into(&mut item.text);
     item
 }
 
 /// Parses `text` as `file`, failing on any problem.
 pub(super) fn parse(file: &str, text: &str) -> Document {
-    let parsed = Document::parse(file, text);
+    let parsed = Document::parse(&Arc::new(Source::new(file, text)), 0);
     assert_eq!(parsed.problems, [], "{text:?}");
     parsed.value
 }

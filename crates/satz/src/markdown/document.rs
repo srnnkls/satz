@@ -10,18 +10,20 @@ use markdown_it::parser::inline::helpers::full_link::parse_link_destination;
 use super::attributes::Fault;
 use super::builder::{self, Element};
 use super::directive::{self, Delimiters, find_closure};
-use super::parse::Markdown;
+use super::parse::{Markdown, Nuls};
 use super::{Document, Item, Parsed, Problem};
-use crate::tree::{Origin, Position};
+use crate::tree::{self, Origin, Position};
 
 /// The block parser every document is read with.
 pub(super) static MARKDOWN: LazyLock<Markdown> = LazyLock::new(Markdown::new);
 
-/// The text a document was parsed from.
+/// The body text a document was parsed from, and where it lies in its file.
 #[derive(Debug)]
 pub(super) struct Source {
-    pub(super) file: Arc<str>,
     pub(super) text: String,
+    file: Arc<tree::Source>,
+    body: usize,
+    nuls: Nuls,
 }
 
 impl Source {
@@ -210,13 +212,20 @@ impl Snapshot {
     }
 }
 
-/// Parses `text` of `file` into an editable document with `frontend`'s
-/// syntax.
-pub(super) fn parse(frontend: &Markdown, file: &str, text: &str) -> Parsed<Document> {
+/// Parses the body of `file` from byte `body` into an editable document with
+/// `frontend`'s syntax; an offset off the text reads an empty body.
+pub(super) fn parse(
+    frontend: &Markdown,
+    file: &Arc<tree::Source>,
+    body: usize,
+) -> Parsed<Document> {
+    let text = file.text().get(body..).unwrap_or_default();
     let markdown = frontend.parsers.body.parse(text);
     let source = Arc::new(Source {
-        file: Arc::from(file),
         text: markdown.source().to_owned(),
+        file: Arc::clone(file),
+        body,
+        nuls: Nuls::new(text),
     });
     let problems = directive::faults(&markdown)
         .into_iter()
@@ -232,7 +241,7 @@ pub(super) fn parse(frontend: &Markdown, file: &str, text: &str) -> Parsed<Docum
     root.adopt(&children);
     Parsed {
         value: Document {
-            file: file.to_owned(),
+            file: file.name().to_owned(),
             children,
             snapshot: Some(Arc::new(root)),
             parsers: Arc::clone(&frontend.parsers),
@@ -292,8 +301,8 @@ fn convert(source: &Arc<Source>, mut element: Element, indent: usize, limit: usi
     }
     let (start, end, lo) = extent(text, &element, &children, first..end, indent);
     let end = end.min(limit);
-    let origin = locate(source, start..end.max(start));
-    let span = origin.position().map_or(start..start, Position::span);
+    let span = trimmed(text, start..end.max(start));
+    let origin = locate(source, span.clone());
     let mut snapshot = Snapshot::new(Arc::clone(source), span.clone(), element.attrs.clone());
     snapshot.lo = span.start.max(lo);
     let mut item_text = String::new();
@@ -469,16 +478,26 @@ fn target(text: &str, (start, end): (usize, usize)) -> (usize, Option<Target>) {
     (label, Some(target))
 }
 
-/// The origin of `span` in `source`, without trailing line breaks.
-pub(super) fn locate(source: &Source, span: Range<usize>) -> Origin {
-    let text = source.bytes();
+/// `span` of `text` without trailing line breaks.
+fn trimmed(text: &[u8], span: Range<usize>) -> Range<usize> {
     let start = span.start.min(text.len());
-    let end = start + trim_end(text.get(start..span.end).unwrap_or_default(), b"\r\n").len();
+    start..start + trim_end(text.get(start..span.end).unwrap_or_default(), b"\r\n").len()
+}
+
+/// The origin in the file of `span` of the parsed body, without trailing
+/// line breaks.
+fn locate(source: &Source, span: Range<usize>) -> Origin {
+    let span = trimmed(source.bytes(), span);
+    let (start, end) = (
+        source.body + source.nuls.body(span.start),
+        source.body + source.nuls.body(span.end),
+    );
+    let text = source.file.text().as_bytes();
     let line = count_lines(text.get(..start).unwrap_or_default()) + 1;
     let end_line = line + count_lines(text.get(start..end).unwrap_or_default());
     let column = start - line_start(text, start) + 1;
     let position = Position::new(start..end, to_u32(line)..=to_u32(end_line), to_u32(column)).ok();
-    Origin::named(&source.file, position)
+    Origin::within(&source.file, position)
 }
 
 fn to_u32(n: usize) -> u32 {

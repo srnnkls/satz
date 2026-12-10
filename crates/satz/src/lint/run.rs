@@ -20,7 +20,7 @@ const SHARED_PHRASES: usize = 5;
 impl Plan {
     /// Runs the selected rules that settings leave enabled over `corpus`,
     /// returning their findings ordered by file, line, column, rule and
-    /// message, without repeats.
+    /// message, without repeats; a finding keeps the fixes of its repeats.
     ///
     /// A rule's own params and data override the environment's. Rules
     /// comparing texts under a semantic model run only when the settings
@@ -71,7 +71,13 @@ impl Plan {
             .map(|(_, diagnostic)| diagnostic)
             .collect();
         found.sort_by(|a, b| order(a).cmp(&order(b)));
-        found.dedup_by(|a, b| order(a) == order(b));
+        found.dedup_by(|a, b| {
+            let same = order(a) == order(b);
+            if same {
+                b.fixes.append(&mut a.fixes);
+            }
+            same
+        });
         Ok(found)
     }
 
@@ -161,8 +167,7 @@ impl Plan {
             .related
             .iter()
             .find_map(|name| node(row, tree, name))
-            .map(|related| vec![related.node().origin.clone()])
-            .unwrap_or_default();
+            .map_or_default(|related| vec![related.node().origin.clone()]);
         let shared = rule
             .shared
             .as_ref()
@@ -274,8 +279,7 @@ fn score(
             model: environment
                 .embed
                 .as_ref()
-                .map(|model| model.model().to_owned())
-                .unwrap_or_default(),
+                .map_or_default(|model| model.model().to_owned()),
         },
     })
 }
@@ -304,7 +308,9 @@ fn focus(origin: &Origin, text: &str, value: &str) -> Origin {
         line..=position.end_line().max(line),
         column,
     )
-    .map_or_else(|_| origin.clone(), |at| origin.with_position(Some(at)))
+    .ok()
+    .and_then(|at| origin.with_position(Some(at)).ok())
+    .unwrap_or_else(|| origin.clone())
 }
 
 /// The byte offset of the first place in `text` that matches `value` char by

@@ -8,7 +8,8 @@ use std::fmt::Write as _;
 use super::group::{Aggregate, Group, Input, Op};
 use super::matcher::{Binding, Matcher};
 use super::sort::SortBy;
-use super::{Capture, Row, Value};
+use super::{Capture, Row, RunError, Value};
+use crate::tree::Tree;
 
 /// What a row holds for one capture before it is published.
 pub(super) enum Cell {
@@ -103,7 +104,12 @@ impl Matcher<'_, '_> {
 
     /// One row per group of bindings with equal keys; a group without keys
     /// is one row even over no bindings.
-    pub(super) fn group_rows(&self, group: &Group, bindings: &[Binding<'_>]) -> Vec<Out> {
+    pub(super) fn group_rows(
+        &self,
+        group: &Group,
+        bindings: &[Binding<'_>],
+        tree: &Tree,
+    ) -> Result<Vec<Out>, RunError> {
         let mut slots: HashMap<String, usize> = HashMap::new();
         let mut groups: Vec<Vec<&Binding<'_>>> = Vec::new();
         if group.keys.is_empty() {
@@ -121,11 +127,16 @@ impl Matcher<'_, '_> {
         }
         groups
             .iter()
-            .filter_map(|members| self.group_row(group, members))
+            .filter_map(|members| self.group_row(group, members, tree).transpose())
             .collect()
     }
 
-    fn group_row(&self, group: &Group, members: &[&Binding<'_>]) -> Option<Out> {
+    fn group_row(
+        &self,
+        group: &Group,
+        members: &[&Binding<'_>],
+        tree: &Tree,
+    ) -> Result<Option<Out>, RunError> {
         let query = self.query;
         let nodes = |name: &str| {
             let mut all: Vec<usize> = members
@@ -156,14 +167,25 @@ impl Matcher<'_, '_> {
         }
         let mut results = BTreeMap::new();
         for aggregate in &group.aggregates {
-            let value = self.evaluate(aggregate, members, &nodes);
-            if let Some((comparison, limit)) = &aggregate.filter
-                && !value.is_some_and(|v| comparison.holds(v, self.env.number(limit)))
+            let value = if let Op::Join {
+                template,
+                separator,
+                ..
+            } = &aggregate.op
             {
-                return None;
-            }
+                let items = self.items(&aggregate.input, template.as_deref(), members, tree)?;
+                Some(items.join(separator.as_deref().unwrap_or("\n")))
+            } else {
+                let value = self.evaluate(aggregate, members, &nodes);
+                if let Some((comparison, limit)) = &aggregate.filter
+                    && !value.is_some_and(|v| comparison.holds(v, self.env.number(limit)))
+                {
+                    return Ok(None);
+                }
+                value.map(|v| v.to_string())
+            };
             if let (Some(out), Some(value)) = (&aggregate.out, value) {
-                results.insert(out.as_str(), value.to_string());
+                results.insert(out.as_str(), value);
             }
         }
         let cells = query
@@ -177,7 +199,7 @@ impl Matcher<'_, '_> {
                 let cell = if group.is_output(name) {
                     Cell::Values {
                         values: results.get(name.as_str()).cloned().into_iter().collect(),
-                        number: true,
+                        number: query.numbers.contains(name),
                         collected: false,
                     }
                 } else if query.values.contains(name) {
@@ -195,7 +217,82 @@ impl Matcher<'_, '_> {
                 (name.clone(), cell)
             })
             .collect();
-        Some(Out { cells, vars })
+        Ok(Some(Out { cells, vars }))
+    }
+
+    /// The distinct items of `input`, nodes in document order or values in
+    /// first-seen order, each through `template`; a node defaults to its
+    /// source and a value to itself.
+    fn items(
+        &self,
+        input: &Input,
+        template: Option<&str>,
+        members: &[&Binding<'_>],
+        tree: &Tree,
+    ) -> Result<Vec<String>, RunError> {
+        let mut items = Vec::new();
+        let render = |template: &str, row: &Row| {
+            crate::template::render(template, row, tree, &self.env.params)
+        };
+        match input {
+            Input::Capture(name, false) => {
+                let mut nodes = BTreeMap::new();
+                for binding in members {
+                    for &node in binding.captures.get(name.as_str()).into_iter().flatten() {
+                        nodes.entry(node).or_insert(*binding);
+                    }
+                }
+                let source = format!("{{@{name}.source}}");
+                for (node, binding) in nodes {
+                    let mut row = self.item_row(binding);
+                    row.captures
+                        .insert(name.clone(), Capture::Nodes(vec![self.view.hit(node)]));
+                    items.push(render(template.unwrap_or(&source), &row)?);
+                }
+            }
+            input => {
+                let var = match input {
+                    Input::Var(var) => var.clone(),
+                    Input::Capture(name, _) => format!("@{name}"),
+                };
+                let mut seen = HashSet::new();
+                for binding in members {
+                    let Some(value) = binding.vars.get(&var) else {
+                        continue;
+                    };
+                    if !seen.insert(value) {
+                        continue;
+                    }
+                    items.push(match template {
+                        Some(template) => render(template, &self.item_row(binding))?,
+                        None => value.clone(),
+                    });
+                }
+            }
+        }
+        Ok(items)
+    }
+
+    /// A row of `binding`'s captures and variables, as a join template reads
+    /// it.
+    fn item_row(&self, binding: &Binding<'_>) -> Row {
+        let mut captures: BTreeMap<String, Capture> = binding
+            .captures
+            .iter()
+            .map(|(&name, nodes)| {
+                let hits = nodes.iter().map(|&n| self.view.hit(n)).collect();
+                (name.to_owned(), Capture::Nodes(hits))
+            })
+            .collect();
+        for (name, value) in &binding.vars {
+            if let Some(name) = name.strip_prefix('@') {
+                captures.insert(name.to_owned(), Capture::Value(Value::Text(value.clone())));
+            }
+        }
+        Row {
+            captures,
+            vars: binding.vars.clone(),
+        }
     }
 
     fn evaluate(
@@ -241,6 +338,7 @@ impl Matcher<'_, '_> {
             Op::Min => operands.iter().copied().fold(first, f64::min),
             Op::Max => operands.iter().copied().fold(first, f64::max),
             Op::Sum | Op::Count => operands.iter().sum(),
+            Op::Join { .. } => return None,
         })
     }
 

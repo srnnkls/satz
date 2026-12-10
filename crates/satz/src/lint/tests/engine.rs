@@ -7,6 +7,7 @@ use crate::lint::*;
 use crate::markdown::Markdown;
 use crate::query::{self, CORPUS, Environment, ReadErrorKind, Table, Value};
 use crate::similarity::{Embed, EmbedError};
+use crate::tree::Source;
 
 fn id(id: &str) -> RuleId {
     RuleId::new(id).unwrap()
@@ -35,7 +36,7 @@ fn module(path: &str, text: &str) -> Layer {
 fn corpus(files: &[(&str, &str)]) -> Corpus {
     let markdown = Markdown::new();
     let trees = files.iter().map(|&(path, text)| {
-        let mut tree = markdown.parse(path, text);
+        let mut tree = markdown.parse(&Arc::new(Source::new(path, text)));
         let root = tree.root().id();
         let file = tree.node_mut(root).unwrap();
         file.attrs.insert("path".to_owned(), path.to_owned());
@@ -83,7 +84,7 @@ fn outdated() -> Table {
 #[test]
 fn std_examples_pass() {
     let plan = plan(Settings::default());
-    assert!(!plan.examples().is_empty());
+    assert!(!plan.examples().is_empty(), "{:?}", plan.examples());
     for example in plan.examples() {
         let outcome = plan
             .run_example(example, &corpus(&[("example.md", &example.text)]))
@@ -940,7 +941,7 @@ fn declared_meta_keys_reach_their_rules() {
             .unwrap()
     };
     assert_eq!(meta("shouting")["stage"], "rendered");
-    assert!(meta("quiet").is_empty());
+    assert!(meta("quiet").is_empty(), "{:?}", meta("quiet"));
     assert_eq!(
         compile(vec![module("team/headings.md", text)], Settings::default()).unwrap_err(),
         CompileError::UnknownMetaKey {
@@ -1066,4 +1067,91 @@ fn a_corpus_holds_its_files_under_one_root() {
         .map(|file| file.node().attrs["path"].as_str())
         .collect();
     assert_eq!(files, ["a.md", "b.md"]);
+}
+
+fn fixed(text: &str, rule: InlineRule) -> (usize, String) {
+    let id = rule.id.clone();
+    let found = run(
+        &plan(Settings {
+            rules: vec![rule],
+            ..Settings::default()
+        }),
+        &[("a.md", text)],
+    );
+    let found: Vec<&Diagnostic> = found.iter().filter(|d| *d.rule() == id).collect();
+    let fixes: Vec<_> = found.iter().flat_map(|d| d.fixes()).cloned().collect();
+    (found.len(), crate::edit::apply(text, &fixes).unwrap())
+}
+
+#[test]
+fn rule_messages_take_expression_placeholders() {
+    let rule = inline(
+        "next-level",
+        "(heading :level ?l) @h",
+        "next level {(+ ?l 1)}",
+    );
+    let found = run(
+        &plan(Settings {
+            rules: vec![rule],
+            ..Settings::default()
+        }),
+        &[("a.md", "## A\n")],
+    );
+    let messages: Vec<&str> = found
+        .iter()
+        .filter(|d| d.rule().as_str() == "next-level")
+        .map(Diagnostic::message)
+        .collect();
+    assert_eq!(messages, ["next level 3"]);
+
+    let CompileError::Query { source, .. } =
+        inline_error(inline("unbound", "(heading) @h", "{(+ ?x 1)}"))
+    else {
+        panic!("not a query error");
+    };
+    assert!(
+        source.message().contains("?x") && source.hint().is_some_and(|h| !h.is_empty()),
+        "{source:?}"
+    );
+
+    let block = "(rule odd-level :message \"level {(% ?l 2)}\"\n  (heading :level ?l) @h)";
+    let text = format!("## odd-level\n\n```hq\n{block}\n```\n");
+    let CompileError::Read { source, .. } =
+        compile(vec![module("team/odd.md", &text)], Settings::default()).unwrap_err()
+    else {
+        panic!("not a read error");
+    };
+    let start = block.find("\"level").unwrap();
+    let end = block.find("\"\n").unwrap() + 1;
+    assert!(
+        format!("{} {}", source.message(), source.hint().unwrap_or_default()).contains('%')
+            && (start..end).contains(&source.offset())
+            && source.hint().is_some_and(|h| !h.is_empty()),
+        "{source:?}, want an offset in {start}..{end}"
+    );
+}
+
+#[test]
+fn grouped_edits_in_rule_fixes_apply_every_merged_row() {
+    let mut marked = inline(
+        "marked",
+        r#"(file (heading) @h) @f (group @h) (insert-after @h "!")"#,
+        "headings",
+    );
+    marked.at = Some("f".to_owned());
+    assert_eq!(
+        fixed("# A\n\n# B\n", marked),
+        (1, "# A!\n\n# B!\n".to_owned()),
+        "one diagnostic for the file, both insertions"
+    );
+
+    let toc = inline(
+        "stale-toc",
+        r#"(file (directive :name "toc") @m (section :level 2 :title ?t :id ?id) @s) (group @m (join @s "- [{?t}](#{?id})" @toc)) (replace @m ":::toc\n{@toc}\n:::")"#,
+        "the table of contents is stale",
+    );
+    assert_eq!(
+        fixed("# Doc\n\n:::toc\n:::\n\n## One\n\n## Two\n", toc).1,
+        "# Doc\n\n:::toc\n- [One](#one)\n- [Two](#two)\n:::\n\n## One\n\n## Two\n"
+    );
 }

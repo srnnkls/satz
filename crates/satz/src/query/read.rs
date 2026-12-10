@@ -7,14 +7,14 @@ use regex::Regex;
 use super::EditForm;
 use super::define::{Define, Defines};
 use super::group::Group;
-use super::lex::{Kind, Token, lex};
+use super::lex::{Kind, Place, Token, lex};
 use super::pattern::{
     Attr, Chain, Check, Comparison, Expr, Link, Measure, Negation, Op, Operand, Pattern, Quant,
     Relate, Relation, RelationKind, Similarity, Submatch, Test,
 };
 use super::predicate::Predicate;
 use super::sort::SortKey;
-use super::{ParamKind, Query, ReadError, ReadErrorKind, Schema, TEXT_KEYS};
+use super::{ParamKind, Query, ReadError, ReadErrorKind, Schema, TEXT_KEYS, Value};
 use crate::edit::Action;
 use crate::template::{FILTERS, Sigil, placeholders};
 
@@ -38,6 +38,8 @@ pub(crate) struct Reader<'s> {
     pub(super) expanded: usize,
     pub(super) sorts: Vec<SortKey>,
     pub(crate) printed: Vec<String>,
+    /// The variables expression placeholders read, at their placeholder.
+    pub(super) computed: Vec<(String, usize)>,
     pub(super) next_id: usize,
     /// The recursive defines the query calls, read once each.
     pub(super) predicates: BTreeMap<String, Predicate>,
@@ -73,6 +75,7 @@ impl<'s> Reader<'s> {
             expanded: 0,
             sorts: Vec::new(),
             printed: Vec::new(),
+            computed: Vec::new(),
             next_id: 0,
             predicates: BTreeMap::new(),
             clause: false,
@@ -105,7 +108,6 @@ impl<'s> Reader<'s> {
         self.values.clear();
         self.numbers.clear();
         self.semantic = false;
-        self.params.clear();
         let start = self.peek().pos;
         let mut members = Vec::new();
         let mut absent = Vec::new();
@@ -185,6 +187,7 @@ impl<'s> Reader<'s> {
             params: std::mem::take(&mut self.params),
             sorts: self.sorts.clone(),
             printed: self.printed.clone(),
+            computed: std::mem::take(&mut self.computed),
             unit: self.schema.unit().cloned(),
             edits,
             predicates: if self.clause {
@@ -211,12 +214,15 @@ impl<'s> Reader<'s> {
         if head.text == "group" {
             let open = self.next();
             self.next();
-            if group.is_some() || !edits.is_empty() {
-                return Err(ReadError::syntax(
-                    open.pos,
-                    "a query takes one (group ...) and no edits with it",
-                )
-                .with_hint("list every key and aggregate in one (group ...)"));
+            if group.is_some() {
+                return Err(ReadError::syntax(open.pos, "a query takes one (group ...)")
+                    .with_hint("list every key and aggregate in one (group ...)"));
+            }
+            if !edits.is_empty() {
+                return Err(
+                    ReadError::syntax(open.pos, "(group ...) precedes the edits")
+                        .with_hint("move the (group ...) before the edits"),
+                );
             }
             *group = Some(self.group(&open)?);
             return Ok(true);
@@ -224,14 +230,8 @@ impl<'s> Reader<'s> {
         let Some(action) = Action::from_symbol(&head.text) else {
             return Ok(false);
         };
-        let open = self.next();
         self.next();
-        if group.is_some() {
-            return Err(
-                ReadError::syntax(open.pos, "a grouped query makes no edits")
-                    .with_hint("drop the (group ...) or the edit"),
-            );
-        }
+        self.next();
         let capture = self.next();
         if capture.kind != Kind::Capture {
             return Err(unexpected(
@@ -240,6 +240,7 @@ impl<'s> Reader<'s> {
             ));
         }
         let mut template = String::new();
+        let mut place = Place::default();
         if action != Action::Delete {
             let text = self.next();
             if text.kind != Kind::String {
@@ -248,30 +249,74 @@ impl<'s> Reader<'s> {
                     &format!(r#"a "template", as in ({} @c "{{@c.text}}")"#, head.text),
                 ));
             }
+            place = text.place();
             template = text.text;
         }
         let close = self.next();
         if close.kind != Kind::Close {
             return Err(unexpected(&close, &format!(") closing ({}", head.text)));
         }
-        for placeholder in placeholders(&template) {
-            match placeholder.sigil {
-                Sigil::Var => self.printed.push(placeholder.name.to_owned()),
-                Sigil::Param => {
-                    self.params
-                        .entry(placeholder.name.to_owned())
-                        .or_insert(ParamKind::Text);
-                }
-                Sigil::Capture => {}
-            }
-        }
+        self.text_params(&template);
+        self.template(&template, &place)?;
         edits.push(EditForm {
             action,
             capture: capture.text,
             template,
             pos: capture.pos,
+            place,
         });
         Ok(true)
+    }
+
+    /// Records the `{$param}`s of `template`, which read as text unless
+    /// compared as numbers.
+    pub(super) fn text_params(&mut self, template: &str) {
+        for placeholder in placeholders(template) {
+            if placeholder.sigil == Sigil::Param {
+                self.params
+                    .entry(placeholder.name.to_owned())
+                    .or_insert(ParamKind::Text);
+            }
+        }
+    }
+
+    /// Reads the `{?var}` and `{(op operand…)}` placeholders of `template`,
+    /// whose text sits at `place`: their variables print, an expression's
+    /// must be bound and its `$params` are numbers. A `{(` that opens no
+    /// complete placeholder is an error.
+    pub(crate) fn template(&mut self, template: &str, place: &Place) -> Result<(), ReadError> {
+        let placeholders = placeholders(template);
+        if let Some((open, _)) = template
+            .match_indices("{(")
+            .find(|(i, _)| !placeholders.iter().any(|p| p.span.contains(i)))
+        {
+            return Err(ReadError::syntax(
+                place.offset(open),
+                "{( opens an expression placeholder that does not end in )}",
+            )
+            .with_hint(ARITHMETIC));
+        }
+        for placeholder in placeholders {
+            match placeholder.sigil {
+                Sigil::Var => self.printed.push(placeholder.name.to_owned()),
+                Sigil::Expr => {
+                    let start = placeholder.span.start + 1;
+                    let at = place.offset(start);
+                    let (expr, params) =
+                        arithmetic(placeholder.name, self.schema).map_err(|e| {
+                            let offset = place.offset(start + e.offset());
+                            e.at(offset).with_hint(ARITHMETIC)
+                        })?;
+                    for var in expr.vars() {
+                        self.printed.push(var.to_owned());
+                        self.computed.push((var.to_owned(), at));
+                    }
+                    self.params.extend(params);
+                }
+                Sigil::Capture | Sigil::Param => {}
+            }
+        }
+        Ok(())
     }
 
     /// Fails when an edit names a capture that holds no nodes, or its
@@ -1087,6 +1132,48 @@ fn regexp(key: String, value: &Token, pattern: &str, negate: bool) -> Result<Att
         Check::Groups { regex, groups }
     };
     Ok(attr(key, value.pos, check))
+}
+
+/// The hint for an expression placeholder that does not read.
+const ARITHMETIC: &str = "compute with (+ ...), (- ...), (* ...) or (/ ...) over numbers, $params and ?variables, as in {(+ ?l 1)}";
+
+/// The expression placeholder `source`, `(op operand…)`, and the `$params`
+/// it reads.
+fn arithmetic(
+    source: &str,
+    schema: &Schema,
+) -> Result<(Expr, BTreeMap<String, ParamKind>), ReadError> {
+    let mut reader = Reader::new(source, schema)?;
+    let expr = reader.expr("+")?;
+    let end = reader.next();
+    if end.kind != Kind::Eof {
+        return Err(unexpected(&end, "the end of the expression"));
+    }
+    Ok((expr, reader.params))
+}
+
+/// The value of the expression placeholder `source` with `var` giving each
+/// variable's number, or `None` when it does not read, a variable is not a
+/// number or a divisor is 0.
+pub(crate) fn compute(
+    source: &str,
+    var: impl Fn(&str) -> Option<f64>,
+    params: &BTreeMap<String, Value>,
+) -> Option<f64> {
+    let schema = Schema {
+        types: BTreeMap::new(),
+        numeric: BTreeSet::new(),
+        unit: None,
+    };
+    let (expr, _) = arithmetic(source, &schema).ok()?;
+    expr.eval(&var, &|operand| match operand {
+        Operand::Number(n) => *n,
+        Operand::Param(name) => match params.get(name) {
+            Some(Value::Number(n)) => *n,
+            _ => f64::NAN,
+        },
+    })
+    .filter(|n| n.is_finite())
 }
 
 pub(crate) fn unexpected(token: &Token, want: &str) -> ReadError {

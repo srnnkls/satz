@@ -21,7 +21,7 @@ use crate::{Status, edits, input, json, lint};
 const SNIPPET: usize = 80;
 
 #[derive(Debug, clap::Args)]
-#[command(group = clap::ArgGroup::new("output").args(["json", "text", "count", "write"]))]
+#[command(group = clap::ArgGroup::new("output").args(["json", "text", "count", "raw", "write"]))]
 pub(crate) struct Args {
     /// The sq pattern.
     pattern: String,
@@ -59,6 +59,9 @@ struct Output {
     /// Print the number of rows.
     #[arg(long)]
     count: bool,
+    /// Print each row's values of @NAME, or each node's source, verbatim.
+    #[arg(long, value_name = "@NAME")]
+    raw: Option<String>,
 }
 
 pub(crate) fn run(args: &Args, config: &Source, out: &mut impl Write) -> Result<Status, Failure> {
@@ -89,16 +92,21 @@ pub(crate) fn run(args: &Args, config: &Source, out: &mut impl Write) -> Result<
         .run(&corpus.tree, &corpus.environment)
         .map_err(|error| Failure::chain(&error))?;
     if query.has_edits() {
-        let Output { json, text, count } = args.output;
-        if json || text || count || args.limit.is_some() {
+        let Output {
+            json,
+            text,
+            count,
+            ref raw,
+        } = args.output;
+        if json || text || count || raw.is_some() || args.limit.is_some() {
             return Err(Failure::new(
-                "a query with edits prints their diff; drop --json, --text, --count and --limit",
+                "a query with edits prints their diff; drop --json, --text, --count, --raw and --limit",
             ));
         }
         let changes = query
             .changes(&rows, &corpus.tree, &corpus.environment.params)
             .map_err(|error| Failure::chain(&error))?;
-        if edits::emit(changes, args.write, out)? == 0 {
+        if edits::emit(&changes, args.write, out)? == 0 {
             eprintln!("satz: no edits");
         }
         return Ok(Status::Clean);
@@ -116,6 +124,9 @@ pub(crate) fn run(args: &Args, config: &Source, out: &mut impl Write) -> Result<
     if let Some(limit) = args.limit {
         rows.truncate(limit);
     }
+    if let Some(raw) = &args.output.raw {
+        return raw_values(out, &query, &corpus.tree, &rows, raw);
+    }
     let printer = Printer {
         query: &query,
         tree: &corpus.tree,
@@ -128,6 +139,49 @@ pub(crate) fn run(args: &Args, config: &Source, out: &mut impl Write) -> Result<
         printer.listing(out, &rows, args.output.text)?;
         if rows.len() < total {
             eprintln!("satz: {} of {total} rows shown", rows.len());
+        }
+    }
+    Ok(Status::Clean)
+}
+
+/// Each row's values of the capture `raw` names, or each node's source,
+/// verbatim with a line break each.
+fn raw_values(
+    out: &mut impl Write,
+    query: &Query,
+    tree: &Tree,
+    rows: &[Row],
+    raw: &str,
+) -> Result<Status, Failure> {
+    let Some(name) = raw
+        .strip_prefix('@')
+        .filter(|name| query.captures().iter().any(|capture| capture == name))
+    else {
+        return Err(Failure::new(format!(
+            "--raw {raw} names no capture of the query"
+        )));
+    };
+    for capture in rows.iter().filter_map(|row| row.captures.get(name)) {
+        match capture {
+            Capture::Value(value) => writeln!(out, "{value}")?,
+            Capture::Values(values) => {
+                for value in values {
+                    writeln!(out, "{value}")?;
+                }
+            }
+            Capture::Nodes(hits) | Capture::Collected(hits) => {
+                for hit in hits {
+                    match hit {
+                        Hit::Node(id) => {
+                            if let Some(node) = tree.get(*id) {
+                                writeln!(out, "{}", node.source())?;
+                            }
+                        }
+                        _ => writeln!(out)?,
+                    }
+                }
+            }
+            _ => {}
         }
     }
     Ok(Status::Clean)
@@ -361,5 +415,30 @@ fn value_json(value: &Value) -> Json {
             Number::from_f64(*n).map_or_else(|| Json::String(n.to_string()), Json::Number)
         }
         Value::Text(text) => Json::String(text.clone()),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use satz::Frontend;
+    use satz::markdown::Markdown;
+    use satz::query::{Schema, Table};
+    use satz::tree::Source;
+
+    use super::*;
+
+    #[test]
+    fn raw_prints_an_empty_line_per_data_row() {
+        let tree = Markdown::new().parse(&Arc::new(Source::new("a.md", "# A\n")));
+        let mut env = Environment::new(SystemTime::UNIX_EPOCH);
+        env.data = BTreeMap::from([(
+            "t".to_owned(),
+            Table::List(vec!["x".to_owned(), "y".to_owned()]),
+        )]);
+        let query = Query::read(r#"(row :table "t") @r"#, &Schema::core(), None).unwrap();
+        let rows = query.run(&tree, &env).unwrap();
+        let mut out = Vec::new();
+        raw_values(&mut out, &query, &tree, &rows, "@r").unwrap();
+        assert_eq!(String::from_utf8(out).unwrap(), "\n\n");
     }
 }

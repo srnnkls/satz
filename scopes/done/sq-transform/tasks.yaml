@@ -1,0 +1,89 @@
+scope: sq-transform
+code: SQT
+next_id: 11
+tasks:
+  - id: SQT-001
+    content: "Domain as types (Wlaschin), new items only: tree::Source { name, text }, OriginError, edit::Rewrite and EditError::ConflictingSources, edit::plan signature, group Op::Join with an input, optional template and separator, template Placeholder over a Target sum type (capture, var, param, expression), CLI Raw output mode; new operations with todo!() bodies, existing signatures untouched so the suite stays green; every FR and TR maps to a signature or a named runtime check (AD-1..AD-13)"
+    status: done
+    active_form: "Modelling the sq-transform domain in types"
+    domain: rust
+    depends_on: []
+    files: ["crates/satz/src/tree.rs", "crates/satz/src/tree/", "crates/satz/src/edit.rs", "crates/satz/src/query/group.rs", "crates/satz/src/template.rs", "crates/satz-cli/src/query.rs"]
+  - id: SQT-002
+    content: "loqui rust guidelines applied to the touched modules: idioms and edition 2024 in template.rs, edit.rs, query/group.rs, query/read.rs trailing forms and satz-cli edits.rs before behavior changes land; suite green"
+    status: done
+    active_form: "Applying the Rust guidelines to the touched modules"
+    domain: rust
+    depends_on: [SQT-001]
+    files: ["crates/satz/src/template.rs", "crates/satz/src/edit.rs", "crates/satz/src/query/group.rs", "crates/satz/src/query/read.rs", "crates/satz-cli/src/edits.rs"]
+  - id: SQT-003
+    content: "Strict lint gate confirmed: `mise run loqui:check` (format, clippy pedantic, cargo deny) passes with warnings as errors after SQT-001 and SQT-002; exceptions named per rule with a reason"
+    status: done
+    active_form: "Confirming the lint gate"
+    domain: rust
+    depends_on: [SQT-002]
+    files: ["hk.pkl", "Cargo.toml"]
+  - id: SQT-004
+    content: "Sources in origins, migrated in one buildable step: Origin holds Arc<Source> with checked positions (Origin::new and with_position return OriginError, EmptyFile removed); Frontend::parse(&Arc<Source>) for markdown, plain and the test frontends; Markdown::document, Document::parse and Frontmatter::parse take the file's source and a body offset, so document origins use file offsets; Document::new, empty_document and directive unwrapping hold a source of their own; corpus root and data rows take an empty source named as today; every Origin producer and parse caller migrated, the set `rg -n 'Origin::(new|named)|with_position\\(|Frontmatter::parse\\(|\\.document\\(|Document::parse\\(|empty_document\\(|\\.parse\\(&' crates` lists (lint header, load, run and tests, CLI lint, doctests); satz-cli decodes each file into one Arc<Source>; NodeRef::source and {@c.source}; Origin::file and positions unchanged, parity green (FR-1, TR-1, AD-1, AD-2, AD-3, AD-10, AD-12, AD-13, AC-1, AC-2, AC-15, INV-5)"
+    status: done
+    active_form: "Moving sources into origins"
+    domain: rust
+    depends_on: [SQT-003]
+    files: ["crates/satz/src/tree.rs", "crates/satz/src/tree/", "crates/satz/src/frontend.rs", "crates/satz/src/markdown.rs", "crates/satz/src/markdown/", "crates/satz/src/plain.rs", "crates/satz/src/query/view.rs", "crates/satz/src/lint.rs", "crates/satz/src/lint/load.rs", "crates/satz/src/lint/header.rs", "crates/satz/src/lint/run.rs", "crates/satz/src/lint/tests.rs", "crates/satz/src/lint/tests/", "crates/satz/src/lib.rs", "crates/satz/src/template.rs", "crates/satz/src/query/tests.rs", "crates/satz-cli/src/input.rs", "crates/satz-cli/src/lint.rs"]
+  - id: SQT-005
+    content: "Preflighted writes: Change carries its node's Arc<Source> (Query::changes, lint fixes); edit::plan rejects two texts under one name, drops changes that replace bytes with the same bytes and returns one Rewrite per changed file; satz query --write and satz lint --fix compare every planned file's disk bytes with its source before writing any, then write each through a temporary file and a rename; the diff reads the source and omits unchanged files (FR-6, FR-8, AD-4, AC-9, INV-4)"
+    status: done
+    active_form: "Planning edits against sources"
+    domain: rust
+    depends_on: [SQT-004]
+    files: ["crates/satz/src/edit.rs", "crates/satz/src/query.rs", "crates/satz/src/lint.rs", "crates/satz-cli/src/edits.rs", "crates/satz-cli/src/lint.rs", "crates/satz-cli/src/query.rs", "tests/cli/query.md", "tests/cli/lint.md"]
+  - id: SQT-006
+    content: "Expression placeholders: {(op operand…)|filters} read by the sq reader in edit templates and in module and inline rule messages, before singleton checks so their variables count as uses; numeric param requirements fed to the query; unbound variables and unknown operators rejected with caret and hint at the template or message (TR-3); evaluated through Expr::eval; a non-number operand or division by 0 renders empty (FR-2, FR-7, AD-7, AC-3)"
+    status: done
+    active_form: "Reading arithmetic in placeholders"
+    domain: rust
+    depends_on: [SQT-005]
+    files: ["crates/satz/src/template.rs", "crates/satz/src/query/read.rs", "crates/satz/src/query/pattern.rs", "crates/satz/src/query/check.rs", "crates/satz/src/lint/module.rs", "crates/satz/src/lint/load.rs", "crates/satz/src/query/tests.rs", "crates/satz/src/lint/tests/"]
+  - id: SQT-007
+    content: "join aggregate: (join input [\"template\"] [\"separator\"] @out) with count's inputs; distinct nodes in document order or distinct values in first-seen order; default template {@c.source} for a node and the value for a variable; separator \"\\n\" by default; empty text for an empty group; output published as text, never parsed as a number; template variables count as uses; reader rejects a template reading anything but the item's keys, variables every pattern capturing the item, in every alternative, binds through the same key, group keys and params, and join with a filter, in queries and rule messages (FR-3, TR-2, TR-3, TR-6, AD-5, AD-9, AC-5, AC-6, AC-12)"
+    status: done
+    active_form: "Adding the join aggregate"
+    domain: rust
+    depends_on: [SQT-006]
+    files: ["crates/satz/src/query/group.rs", "crates/satz/src/query/rows.rs", "crates/satz/src/query/check.rs", "crates/satz/src/template.rs", "crates/satz/src/lint/module.rs", "crates/satz/src/query/tests.rs"]
+  - id: SQT-008
+    content: "Edits after (group …): reader accepts edit forms after a group; each edit renders once per target node; reader rejects a grouped edit template reading a variable other than a group key or a capture other than its target, a key or an aggregate output, in queries and rule fixes; lint deduplication keeps one diagnostic per key and the changes of every merged row (FR-4, FR-7, FR-9, TR-3, AD-6, AD-11, AC-4, AC-7, AC-10, AC-13, AC-14)"
+    status: done
+    active_form: "Allowing edits on grouped rows"
+    domain: rust
+    depends_on: [SQT-007]
+    files: ["crates/satz/src/query/read.rs", "crates/satz/src/query/check.rs", "crates/satz/src/query.rs", "crates/satz/src/lint/run.rs", "crates/satz/src/lint/module.rs", "crates/satz/src/query/tests.rs", "crates/satz/src/lint/tests/"]
+  - id: SQT-009
+    content: "--raw @name: prints each row's values of a value capture, or each node's source for a node capture, verbatim with a line break each, after --sort and --limit; rejects a name the query lacks and --raw with --json, --text, --count or edits (FR-5, TR-4, AD-8, AC-8, AC-11)"
+    status: done
+    active_form: "Printing values raw"
+    domain: rust
+    depends_on: [SQT-005]
+    files: ["crates/satz-cli/src/query.rs", "tests/cli/query.md"]
+  - id: SQT-010
+    content: "Docs and CLI recipes: docs/query.md (Edits, Grouping, Output with join printing as text, Grammar, Rejected queries) and docs/lint.md (Rule keys, source shadowing a source attribute) cover source, expressions, join, grouped edits, preflighted writes and --raw; scrut recipes for TOC (second run without diff), move, extract, URLs and index in tests/cli (AC-4, AC-8, AC-10, AC-11, AC-14)"
+    status: done
+    active_form: "Documenting sq-transform"
+    domain: rust
+    depends_on: [SQT-008, SQT-009]
+    files: ["docs/query.md", "docs/lint.md", "tests/cli/query.md", "tests/cli/lint.md", "README.md"]
+
+meta:
+  created: 2026-12-02
+  last_updated: 2026-12-03
+  progress: 10/10
+
+phases:
+  - name: Foundation
+    tasks: [SQT-001, SQT-002, SQT-003]
+  - name: Sources
+    tasks: [SQT-004, SQT-005]
+  - name: Generation
+    tasks: [SQT-006, SQT-007, SQT-008, SQT-009]
+  - name: Docs
+    tasks: [SQT-010]

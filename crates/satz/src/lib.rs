@@ -39,11 +39,13 @@
 //! use satz::plain::Plain;
 //! use satz::Frontends;
 //! use satz::query::{Capture, Environment, Hit, Query, Schema};
+//! use satz::tree::Source;
 //!
 //! # fn main() -> Result<(), Box<dyn std::error::Error>> {
 //! let frontends = Frontends::new(vec![Arc::new(Markdown::new()), Arc::new(Plain)], Some("plain"))?;
 //! let markdown = frontends.by_path(Path::new("guide.md")).ok_or("no frontend")?;
-//! let tree = markdown.parse("guide.md", "# Guide\n\n## Usage\n\nRun it.\n\n## Usage\n\nAgain.\n");
+//! let source = Source::new("guide.md", "# Guide\n\n## Usage\n\nRun it.\n\n## Usage\n\nAgain.\n");
+//! let tree = markdown.parse(&Arc::new(source));
 //!
 //! let query = Query::read("(heading :level 2) @h", &Schema::core(), None)?;
 //! let rows = query.run(&tree, &Environment::new(SystemTime::now()))?;
@@ -90,6 +92,7 @@
 //! use satz::lint::{Config, Corpus, Layer, ModuleFile, Plan, Selection, Settings, Spec};
 //! use satz::markdown::Markdown;
 //! use satz::query::Environment;
+//! use satz::tree::Source;
 //!
 //! const MODULE: &str = r#"
 //! ## no-make
@@ -109,7 +112,8 @@
 //! let config = Config::new(vec![layer], Spec::default(), Settings::default())?;
 //! let plan = Plan::compile(&config)?;
 //!
-//! let tree = Markdown::new().parse("guide.md", "# Guide\n\nRun `make release`.\n");
+//! let source = Source::new("guide.md", "# Guide\n\nRun `make release`.\n");
+//! let tree = Markdown::new().parse(&Arc::new(source));
 //! let corpus = Corpus::new([tree], Environment::new(SystemTime::now()))?;
 //! let found = plan.run(&corpus, &Selection::All)?;
 //! assert_eq!(found.len(), 1);
@@ -144,6 +148,7 @@
 //! use satz::Frontend;
 //! use satz::query::{Environment, Query, Schema};
 //! use satz::similarity::{Embed, EmbedError};
+//! use satz::tree::Source;
 //!
 //! /// Embeds a text as its counts of vowels.
 //! #[derive(Debug)]
@@ -160,7 +165,8 @@
 //! }
 //!
 //! # fn main() -> Result<(), Box<dyn std::error::Error>> {
-//! let tree = Markdown::new().parse("a.md", "Banana bread.\n\nBanana cake.\n\nPlum.\n");
+//! let source = Source::new("a.md", "Banana bread.\n\nBanana cake.\n\nPlum.\n");
+//! let tree = Markdown::new().parse(&Arc::new(source));
 //! let mut environment = Environment::new(SystemTime::now());
 //! environment.embed = Some(Arc::new(Vowels));
 //! let query = Query::read(

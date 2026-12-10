@@ -1,7 +1,6 @@
 [tools]
 cargo-deny = "0.22.0"
 "github:facebookincubator/scrut" = "0.4.3"
-"github:srnnkls/henia" = "0.1.0-alpha.36"
 
 [env]
 CARGO_BUILD_WARNINGS = "deny"
@@ -37,6 +36,7 @@ PATH="$PWD/target/debug:$PATH" scrut test tests/cli
 [tasks.parity]
 description = "Compare satz's CLI with the pinned henia's on the scrut parity tests"
 depends = ["model"]
+tools = { "github:srnnkls/henia-go" = "0.1.0-alpha.36" }
 run = '''
 cargo build --quiet --package satz-cli
 PATH="$PWD/target/debug:$PATH" PARITY_MODEL="${XDG_CACHE_HOME:-$HOME/.cache}/satz/models/potion-base-2M-389b9f6" scrut test tests/parity

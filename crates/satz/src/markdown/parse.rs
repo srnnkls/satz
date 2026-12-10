@@ -9,7 +9,7 @@ use super::builder::{self, Element};
 use super::frontmatter::{self, Frontmatter};
 use super::{Document, Parsed, directive, document, mapping, render};
 use crate::frontend::Frontend;
-use crate::tree::{Node, NodeId, Origin, Position, Tree};
+use crate::tree::{Node, NodeId, Origin, Position, Source, Tree};
 
 /// The Markdown frontend: Markdown with tables, raw HTML, directives and
 /// YAML frontmatter, read into the core node types.
@@ -74,11 +74,12 @@ impl Markdown {
         self
     }
 
-    /// Parses the Markdown body `text` of `file` into an editable document,
-    /// as [`Document::parse`] does, with this frontend's inline rules.
+    /// Parses the Markdown body of `source` starting at byte `body` into an
+    /// editable document, as [`Document::parse`] does, with this frontend's
+    /// inline rules.
     #[must_use]
-    pub fn document(&self, file: &str, text: &str) -> Parsed<Document> {
-        document::parse(self, file, text)
+    pub fn document(&self, source: &Arc<Source>, body: usize) -> Parsed<Document> {
+        document::parse(self, source, body)
     }
 
     /// An empty document for `file`, as [`Document::new`] makes, whose
@@ -110,16 +111,16 @@ impl Frontend for Markdown {
         &["md"]
     }
 
-    fn parse(&self, file: &str, text: &str) -> Tree {
-        let file: Arc<str> = Arc::from(file);
-        let parsed = Frontmatter::parse(&file, text);
+    fn parse(&self, source: &Arc<Source>) -> Tree {
+        let text = source.text();
+        let parsed = Frontmatter::parse(source);
         let frontmatter = parsed.value;
         let (offset, shift) = frontmatter.as_ref().map_or_else(
             || (frontmatter::body_offset(text), 0),
             |head| (head.body, head.lines),
         );
         let body = &text[offset..];
-        let mut root = Node::new("file", Origin::named(&file, None));
+        let mut root = Node::new("file", Origin::within(source, None));
         body.clone_into(&mut root.body);
         let mut tree = Tree::new(root);
         let root = tree.root().id();
@@ -132,17 +133,17 @@ impl Frontend for Markdown {
             return tree;
         }
         if let Some(head) = &frontmatter {
-            append_frontmatter(&mut tree, root, &file, text, head);
+            append_frontmatter(&mut tree, root, source, head);
         }
         let doc = self.parsers.body.parse(body);
         let nuls = Nuls::new(body);
         let faults = directive::faults(&doc);
         if !faults.is_empty() {
             let at = (shift, offset);
-            let _ = tree.append(root, problem(&file, body, &faults, at, &nuls));
+            let _ = tree.append(root, problem(source, body, &faults, at, &nuls));
         }
         let place = Place {
-            file: &file,
+            source,
             shift,
             offset,
             nuls,
@@ -191,15 +192,10 @@ fn line_span(text: &str, line: u32) -> std::ops::Range<usize> {
     start..end
 }
 
-fn append_frontmatter(
-    tree: &mut Tree,
-    root: NodeId,
-    file: &Arc<str>,
-    text: &str,
-    head: &Frontmatter,
-) {
+fn append_frontmatter(tree: &mut Tree, root: NodeId, source: &Arc<Source>, head: &Frontmatter) {
+    let text = source.text();
     let position = Position::new(0..head.body, 1..=head.lines.max(1), 1).ok();
-    let mut node = Node::new("frontmatter", Origin::named(file, position.clone()));
+    let mut node = Node::new("frontmatter", Origin::within(source, position.clone()));
     node.attrs.clone_from(&head.attrs);
     node.text.clone_from(&head.text);
     node.position = position;
@@ -213,7 +209,7 @@ fn append_frontmatter(
             entry.column,
         )
         .ok();
-        let mut node = Node::new("entry", Origin::named(file, position.clone()));
+        let mut node = Node::new("entry", Origin::within(source, position.clone()));
         node.attrs.insert("key".to_owned(), entry.key.clone());
         node.attrs.insert("value".to_owned(), entry.value.clone());
         node.attrs.insert("tag".to_owned(), entry.tag.clone());
@@ -231,7 +227,7 @@ fn append_frontmatter(
 /// henia's markup problem: every fault located in the body, one per line,
 /// at the first fault's position.
 fn problem(
-    file: &Arc<str>,
+    source: &Arc<Source>,
     body: &str,
     faults: &[Fault],
     (shift, offset): (u32, usize),
@@ -261,17 +257,17 @@ fn problem(
     });
     let mut node = Node::problem(
         message,
-        Origin::named(file, position.as_ref().map(|p| p.moved(shift, offset))),
+        Origin::within(source, position.as_ref().map(|p| p.moved(shift, offset))),
     );
     node.attrs.insert("kind".to_owned(), "markup".to_owned());
     node.position = position;
     node
 }
 
-/// Where elements land: their file, the lines and bytes frontmatter shifts
-/// them by, and the body's NULs.
+/// Where elements land: their file's source, the lines and bytes
+/// frontmatter shifts them by, and the body's NULs.
 struct Place<'a> {
-    file: &'a Arc<str>,
+    source: &'a Arc<Source>,
     shift: u32,
     offset: usize,
     nuls: Nuls,
@@ -280,13 +276,14 @@ struct Place<'a> {
 /// The body's NULs, which the parser reads as the three bytes of U+FFFD:
 /// their offsets in the parsed text, and the body's line starts when there
 /// are any.
-struct Nuls {
+#[derive(Debug)]
+pub(super) struct Nuls {
     parsed: Vec<usize>,
     lines: Vec<usize>,
 }
 
 impl Nuls {
-    fn new(body: &str) -> Self {
+    pub(super) fn new(body: &str) -> Self {
         let parsed: Vec<usize> = body
             .bytes()
             .enumerate()
@@ -305,7 +302,7 @@ impl Nuls {
     }
 
     /// The body offset of offset `at` of the parsed text.
-    fn body(&self, at: usize) -> usize {
+    pub(super) fn body(&self, at: usize) -> usize {
         at.saturating_sub(2 * self.parsed.partition_point(|&nul| nul < at))
     }
 
@@ -331,8 +328,8 @@ impl Place<'_> {
         .ok();
         let mut node = Node::new(
             element.kind,
-            Origin::named(
-                self.file,
+            Origin::within(
+                self.source,
                 position.as_ref().map(|p| p.moved(self.shift, self.offset)),
             ),
         );
@@ -352,9 +349,13 @@ impl Place<'_> {
 }
 
 /// The parsed span `element` edits: a list, item or quote from its first
-/// marker, a heading from its marker through its underline or closing `#`s.
+/// marker, a heading from its marker through its underline or closing `#`s,
+/// a link or image from its opening bracket through its destination.
 fn marked(element: &Element) -> (usize, usize) {
     let (start, end) = (element.start.unwrap_or_default(), element.end);
+    if let Some(link) = element.link {
+        return link;
+    }
     match (element.kind, element.source) {
         ("list" | "item" | "quote", Some((marker, _))) => (marker.min(start), end),
         ("heading", Some((marker, last))) => (marker, end.max(last)),
@@ -395,7 +396,7 @@ mod tests {
     }
 
     fn parse(text: &str) -> Tree {
-        Markdown::new().parse("a.md", text)
+        Markdown::new().parse(&Arc::new(Source::new("a.md", text)))
     }
 
     fn problems(tree: &Tree) -> Vec<String> {
@@ -410,12 +411,7 @@ mod tests {
     }
 
     fn span_text<'a>(text: &'a str, node: crate::tree::NodeRef<'_>) -> &'a str {
-        let span = node
-            .node()
-            .position
-            .as_ref()
-            .map(Position::span)
-            .unwrap_or_default();
+        let span = node.node().position.as_ref().map_or_default(Position::span);
         &text[span]
     }
 
@@ -470,10 +466,7 @@ mod tests {
         let got: Vec<_> = find(&tree, "section")
             .into_iter()
             .map(|s| {
-                let parent = s
-                    .parent()
-                    .map(|p| p.node().kind.clone())
-                    .unwrap_or_default();
+                let parent = s.parent().map_or_default(|p| p.node().kind.clone());
                 format!("{}<{parent}", s.node().attrs["id"])
             })
             .collect();
@@ -501,7 +494,7 @@ mod tests {
                     } else {
                         "::: note\nbody\n:::\n"
                     };
-                    let tree = markdown.parse("a.md", source);
+                    let tree = markdown.parse(&Arc::new(Source::new("a.md", source)));
                     assert_eq!(tree.problems().count(), usize::from(broken), "{source:?}");
                 });
             }
@@ -627,19 +620,51 @@ mod tests {
             let (link, span) = (find(&tree, "link")[0], find(&tree, "code")[0]);
             assert_eq!(span_text(text, span), code);
             let (l, c) = (
-                link.node()
-                    .position
-                    .as_ref()
-                    .map(Position::span)
-                    .unwrap_or_default(),
-                span.node()
-                    .position
-                    .as_ref()
-                    .map(Position::span)
-                    .unwrap_or_default(),
+                link.node().position.as_ref().map_or_default(Position::span),
+                span.node().position.as_ref().map_or_default(Position::span),
             );
             assert!(c.start >= l.start && c.end <= l.end, "{text:?}");
         }
+    }
+
+    #[test]
+    fn link_and_image_spans_cover_their_whole_source() {
+        for (text, kind, source) in [
+            ("See [label](url) here.\n", "link", "[label](url)"),
+            ("See ![alt](i.png) here.\n", "image", "![alt](i.png)"),
+            ("See <https://a.test> here.\n", "link", "<https://a.test>"),
+            ("See [](u) here.\n", "link", "[](u)"),
+            ("See ![](i.png) here.\n", "image", "![](i.png)"),
+            ("See [x][r] here.\n\n[r]: u\n", "link", "[x][r]"),
+        ] {
+            let tree = parse(text);
+            assert_eq!(span_text(text, find(&tree, kind)[0]), source, "{text:?}");
+        }
+    }
+
+    #[test]
+    fn link_edits_replace_and_delete_the_whole_link() {
+        use crate::query::{Environment, Query, Schema};
+        let edited = |text: &str, query: &str| {
+            let tree = parse(text);
+            let query = Query::read(query, &Schema::core(), None).unwrap();
+            let env = Environment::new(std::time::UNIX_EPOCH);
+            let rows = query.run(&tree, &env).unwrap();
+            let changes = query.changes(&rows, &tree, &env.params).unwrap();
+            crate::edit::apply(text, &changes).unwrap()
+        };
+        assert_eq!(edited("A [l](u) b.\n", "(link) @l (delete @l)"), "A  b.\n");
+        assert_eq!(
+            edited("A [l](u) b.\n", r#"(link) @l (replace @l "[x](y)")"#),
+            "A [x](y) b.\n"
+        );
+        assert_eq!(
+            edited(
+                "A ![](i.png) b.\n",
+                r#"(image) @i (replace @i "{@i.source}!")"#
+            ),
+            "A ![](i.png)! b.\n"
+        );
     }
 
     #[test]
@@ -745,7 +770,7 @@ mod tests {
             let tree = parse(text);
             let file = tree.root().node();
             assert_eq!(file.body, body, "{text:?}");
-            assert!(file.text.is_empty());
+            assert_eq!(file.text, "");
         }
     }
 
@@ -966,7 +991,10 @@ mod tests {
     fn inline_rules_see_the_character_before_their_trigger() {
         let tree = Markdown::new()
             .with_inline_rule(Arc::new(Unglued))
-            .parse("a.md", ":$1 ratio:$2 x :$3 (:$4) *a*:$5 `c`:$6\n");
+            .parse(&Arc::new(Source::new(
+                "a.md",
+                ":$1 ratio:$2 x :$3 (:$4) *a*:$5 `c`:$6\n",
+            )));
         assert_eq!(problems(&tree), Vec::<String>::new());
         let claims: Vec<_> = find(&tree, "directive")
             .into_iter()
@@ -989,7 +1017,7 @@ mod tests {
     #[test]
     fn documents_of_an_instance_pass_rules_the_character_before() {
         let markdown = Markdown::new().with_inline_rule(Arc::new(Unglued));
-        let parsed = markdown.document("a.md", "ratio:$5 (:$5)\n");
+        let parsed = markdown.document(&Arc::new(Source::new("a.md", "ratio:$5 (:$5)\n")), 0);
         assert_eq!(parsed.problems, []);
         let mut doc = parsed.value;
         assert_eq!(doc.render(crate::markdown::RenderFormat::Xml), []);
@@ -1005,14 +1033,14 @@ mod tests {
         let plain = parse(text);
         let tree = Markdown::new()
             .with_inline_rule(Arc::new(Sigil))
-            .parse("a.md", text);
+            .parse(&Arc::new(Source::new("a.md", text)));
         assert_eq!(problems(&tree), Vec::<String>::new());
         let body = &tree.root().node().body;
         let directives: Vec<_> = find(&tree, "directive")
             .into_iter()
             .map(|n| {
                 let d = n.node();
-                let span = d.position.as_ref().map(Position::span).unwrap_or_default();
+                let span = d.position.as_ref().map_or_default(Position::span);
                 (
                     d.kind.clone(),
                     d.attrs.clone(),
@@ -1067,7 +1095,7 @@ mod tests {
     fn built_in_directives_run_before_registered_rules() {
         let tree = Markdown::new()
             .with_inline_rule(Arc::new(Greedy))
-            .parse("a.md", ":ref[git] :$git\n");
+            .parse(&Arc::new(Source::new("a.md", ":ref[git] :$git\n")));
         let names: Vec<_> = find(&tree, "directive")
             .into_iter()
             .map(|n| n.node().attrs["name"].clone())
@@ -1078,7 +1106,7 @@ mod tests {
     #[test]
     fn documents_of_an_instance_render_its_rules() {
         let markdown = Markdown::new().with_inline_rule(Arc::new(Sigil));
-        let parsed = markdown.document("a.md", "See $git now.\n");
+        let parsed = markdown.document(&Arc::new(Source::new("a.md", "See $git now.\n")), 0);
         assert_eq!(parsed.problems, []);
         let mut doc = parsed.value;
         assert_eq!(doc.render(crate::markdown::RenderFormat::Xml), []);
@@ -1088,7 +1116,7 @@ mod tests {
     #[test]
     fn empty_documents_of_an_instance_render_its_rules() {
         let markdown = Markdown::new().with_inline_rule(Arc::new(Sigil));
-        let parsed = markdown.document("a.md", "See $git now.\n");
+        let parsed = markdown.document(&Arc::new(Source::new("a.md", "See $git now.\n")), 0);
         let mut doc = markdown.empty_document("out.md");
         doc.children = parsed.value.children;
         assert_eq!(doc.render(crate::markdown::RenderFormat::Xml), []);
