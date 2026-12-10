@@ -363,7 +363,8 @@ impl Query {
         self.check_connected(&mentions, &absent_scopes)
     }
 
-    /// Fails when an edit's template names a `?variable` no pattern binds.
+    /// Fails when an edit's template or an expression placeholder names a
+    /// `?variable` no pattern binds.
     fn check_edit_vars(&self, mentions: &[Mention]) -> Result<(), ReadError> {
         for edit in &self.edits {
             let unbound = placeholders(&edit.template).into_iter().find(|p| {
@@ -382,6 +383,21 @@ impl Query {
                     ),
                 ));
             }
+        }
+        let unbound = self.computed.iter().find(|(name, _)| {
+            !mentions
+                .iter()
+                .any(|m| m.name == *name && m.binds() && !m.negated)
+        });
+        if let Some((name, at)) = unbound {
+            return Err(ReadError::new(
+                ReadErrorKind::Unbound,
+                *at,
+                format!("the expression reads ?{name}, which no pattern binds"),
+            )
+            .with_hint(format!(
+                "bind ?{name} in a pattern, as in (heading :level ?{name})"
+            )));
         }
         Ok(())
     }

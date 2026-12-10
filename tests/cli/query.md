@@ -296,3 +296,39 @@ $ cat stale/a.md stale/b.md
 # One
 # Changed
 ```
+
+## Raw output
+
+`--raw @name` prints the source of each node of a node capture verbatim, each followed by a line break: here the `Install` section, markers and list included.
+
+```scrut
+$ mkdir raw && printf '# Guide\n\n## Install\n\nRun `make`.\n\n- one\n- two\n\n## Usage\n\nUse it.\n' > raw/a.md
+```
+
+```scrut
+$ satz query --path raw/a.md '(section :title "Install") @s' --raw @s
+## Install
+
+Run `make`.
+
+- one
+- two
+```
+
+`--raw` names a capture of the query.
+
+```scrut
+$ satz query --path raw/a.md '(section :title "Install") @s' --raw @x 2>&1
+satz: *@x* (glob)
+* (glob*)
+[2]
+```
+
+A query with edits prints their diff, so it takes no `--raw`.
+
+```scrut
+$ satz query --path raw/a.md '(heading) @h (replace @h "# X")' --raw @h 2>&1
+satz: *--raw* (glob)
+* (glob*)
+[2]
+```

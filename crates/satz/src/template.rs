@@ -1,6 +1,6 @@
-//! Templates: text with `{@capture}`, `{@capture.key}`, `{?var}` and
-//! `{$param}` placeholders, filled from a query row and passed through
-//! filters such as `{?t|lower}` or `{?l|times:#}`.
+//! Templates: text with `{@capture}`, `{@capture.key}`, `{?var}`,
+//! `{$param}` and `{(op operand…)}` placeholders, filled from a query row
+//! and passed through filters such as `{?t|lower}` or `{?l|times:#}`.
 
 use std::collections::BTreeMap;
 use std::ops::Range;
@@ -17,13 +17,16 @@ pub(crate) enum Sigil {
     Var,
     /// `{$param}`.
     Param,
+    /// `{(op operand…)}`, arithmetic the sq reader reads.
+    Expr,
 }
 
-/// A `{@capture.key}`, `{?var}` or `{$param}` placeholder.
+/// A `{@capture.key}`, `{?var}`, `{$param}` or `{(op operand…)}`
+/// placeholder.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct Placeholder<'a> {
     pub(crate) sigil: Sigil,
-    /// The capture, variable or param name.
+    /// The capture, variable or param name, or the expression's source.
     pub(crate) name: &'a str,
     /// The key after the dot, such as `line` in `{@x.line}`.
     pub(crate) key: Option<&'a str>,
@@ -102,6 +105,10 @@ pub(crate) fn placeholders(template: &str) -> Vec<Placeholder<'_>> {
 
 fn placeholder(message: &str, start: usize) -> Option<Placeholder<'_>> {
     let bytes = message.as_bytes();
+    if bytes.get(start + 1) == Some(&b'(') {
+        let end = closing(bytes, start + 1)?;
+        return filtered(message, Sigil::Expr, start, start + 1..end, None, end);
+    }
     let sigil = match bytes.get(start + 1)? {
         b'@' => Sigil::Capture,
         b'?' => Sigil::Var,
@@ -127,6 +134,20 @@ fn placeholder(message: &str, start: usize) -> Option<Placeholder<'_>> {
         key = Some(&message[end + 1..key_end]);
         end = key_end;
     }
+    filtered(message, sigil, start, name_start..name_end, key, end)
+}
+
+/// The placeholder starting at `start` whose name spans `name`, reading
+/// its filters from `end` up to the closing `}`.
+fn filtered<'a>(
+    message: &'a str,
+    sigil: Sigil,
+    start: usize,
+    name: Range<usize>,
+    key: Option<&'a str>,
+    mut end: usize,
+) -> Option<Placeholder<'a>> {
+    let bytes = message.as_bytes();
     let mut filters = Vec::new();
     while bytes.get(end) == Some(&b'|') {
         let stop = end + 1 + message[end + 1..].find(['|', '}'])?;
@@ -139,11 +160,30 @@ fn placeholder(message: &str, start: usize) -> Option<Placeholder<'_>> {
     }
     (bytes.get(end) == Some(&b'}')).then(|| Placeholder {
         sigil,
-        name: &message[name_start..name_end],
+        name: &message[name],
         key,
         filters,
         span: start..end + 1,
     })
+}
+
+/// The offset past the `)` matching the `(` at `open`.
+fn closing(bytes: &[u8], open: usize) -> Option<usize> {
+    let mut depth = 0_usize;
+    for (i, &c) in bytes.iter().enumerate().skip(open) {
+        match c {
+            b'(' => depth += 1,
+            b')' => {
+                depth -= 1;
+                if depth == 0 {
+                    return Some(i + 1);
+                }
+            }
+            b'}' => return None,
+            _ => {}
+        }
+    }
+    None
 }
 
 fn run(bytes: &[u8], start: usize, accept: impl Fn(u8, bool) -> bool) -> usize {
@@ -186,6 +226,8 @@ fn fill(
     let name = placeholder.name;
     match placeholder.sigil {
         Sigil::Param => params.get(name).map_or_default(Value::to_string),
+        Sigil::Expr => query::compute(name, |var| row.vars.get(var)?.parse().ok(), params)
+            .map_or_default(|n| Value::Number(n).to_string()),
         Sigil::Var => row
             .vars
             .get(name)

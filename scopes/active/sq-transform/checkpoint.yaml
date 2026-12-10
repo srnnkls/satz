@@ -2,11 +2,11 @@ checkpoint:
   scope_name: sq-transform
   scope_path: scopes/active/sq-transform
   branch: feat/sq-transform
-  last_commit: bbc84e7
+  last_commit: c877222
   updated_at: 2026-12-10T10:48:00Z
   batch:
-    number: 2
-    tasks: [SQT-004, SQT-005]
+    number: 3
+    tasks: [SQT-006, SQT-007, SQT-008, SQT-009]
     phase: green
     status: in_progress
   routing_snapshot:
@@ -19,10 +19,10 @@ checkpoint:
   reports:
     implementer: {SQT-001: .tropos/peer/sq-transform/20261210T104742Z-0693df/b1-implementer-SQT-001}
   in_flight_mutations:
-    - task: SQT-005
+    - task: SQT-006+SQT-009
       phase: green
       agent: claude-opus
-      report_dir: .tropos/peer/sq-transform/20261210T104742Z-0693df/b2-implementer-SQT-005
+      report_dir: .tropos/peer/sq-transform/20261210T104742Z-0693df/b3-implementer-SQT-006 + b3-implementer-SQT-009
       status: in_progress
       evidence:
         before: {git_status: "M mise.toml; ?? .tropos/ scopes/", git_diff: "mise.toml only"}

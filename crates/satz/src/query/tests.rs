@@ -2263,3 +2263,282 @@ fn plan_rewrites_each_changed_file_once_against_its_source() {
         "two texts of a.md must not merge into one rewrite"
     );
 }
+
+fn assert_points_into(query: &str, template: &str, error: &ReadError) {
+    let start = query
+        .find(template)
+        .unwrap_or_else(|| panic!("{query} lacks {template}"));
+    assert!(
+        (start..start + template.len()).contains(&error.offset())
+            && error.hint().is_some_and(|hint| !hint.is_empty()),
+        "{query}: {:?} / {:?} at {}, want a hint and an offset in {}..{}",
+        error.message(),
+        error.hint(),
+        error.offset(),
+        start,
+        start + template.len(),
+    );
+}
+
+fn rewritten(docs: &[(&str, &str)], source: &str) -> BTreeMap<String, String> {
+    let tree = files(docs);
+    let query = Query::read(source, &Schema::core(), None).unwrap_or_else(|e| panic!("{e}"));
+    let env = Environment::new(UNIX_EPOCH);
+    let rows = query.run(&tree, &env).unwrap();
+    let changes = query.changes(&rows, &tree, &env.params).unwrap();
+    crate::edit::plan(&changes)
+        .unwrap()
+        .into_iter()
+        .map(|r| (r.source.name().to_owned(), r.text))
+        .collect()
+}
+
+mod expression_placeholders {
+    use super::*;
+
+    #[test]
+    fn edit_templates_compute_arithmetic_over_variables_and_params() {
+        assert_eq!(
+            edited(
+                "## Two\n\n### Three\n",
+                r#"(heading :level ?l :text ?t) @h (replace @h "{(- ?l 1)|times:#} {?t}")"#
+            ),
+            "# Two\n\n## Three\n",
+            "each heading loses one #"
+        );
+
+        let text = "## Two\n\n### Three\n";
+        let tree = files(&[("a.md", text)]);
+        let query = Query::read(
+            r#"(heading :level ?l) @h (insert-after @h " {(+ (* ?l 2) $bump)} {(/ ?l 2)} [{(/ ?l 0)}]")"#,
+            &Schema::core(),
+            None,
+        )
+        .unwrap_or_else(|e| panic!("{e}"));
+        let mut env = Environment::new(UNIX_EPOCH);
+        env.params = BTreeMap::from([("bump".to_owned(), Value::Number(1.0))]);
+        let rows = query.run(&tree, &env).unwrap();
+        let changes = query.changes(&rows, &tree, &env.params).unwrap();
+        assert_eq!(
+            crate::edit::apply(text, &changes).unwrap(),
+            "## Two 5 1 []\n\n### Three 7 1.5 []\n",
+            "nested expressions and params compute, integral results print without a fraction, division by 0 renders empty"
+        );
+    }
+
+    #[test]
+    fn expression_placeholders_reject_unbound_variables_and_unknown_operators() {
+        for (query, template, name) in [
+            (
+                r#"(heading) @h (replace @h "{(+ ?x 1)}")"#,
+                r#""{(+ ?x 1)}""#,
+                "?x",
+            ),
+            (
+                r#"(heading :level ?l) @h (replace @h "{(% ?l 2)}")"#,
+                r#""{(% ?l 2)}""#,
+                "%",
+            ),
+        ] {
+            let error = read_error(query);
+            assert!(mentions(&error).contains(name), "{query}: {error:?}");
+            assert_points_into(query, template, &error);
+        }
+    }
+}
+
+mod join_aggregate {
+    use super::*;
+
+    fn joined(tree: &Tree, source: &str, key: &str, out: &str) -> Vec<(String, Value)> {
+        let query = Query::read(source, &Schema::core(), None).unwrap_or_else(|e| panic!("{e}"));
+        let rows = query.run(tree, &Environment::new(UNIX_EPOCH)).unwrap();
+        rows.iter()
+            .map(|row| {
+                (
+                    row.vars.get(key).cloned().unwrap_or_default(),
+                    row.value(out)
+                        .cloned()
+                        .unwrap_or_else(|| panic!("{source}: no @{out}")),
+                )
+            })
+            .collect()
+    }
+
+    fn text(s: &str) -> Value {
+        Value::Text(s.to_owned())
+    }
+
+    #[test]
+    fn join_aggregate_lists_distinct_values_once_in_first_seen_order_as_text() {
+        let tree = files(&[
+            (
+                "a.md",
+                "[a](https://b.example/x) [b](https://a.example/) [c](https://b.example/x)\n",
+            ),
+            ("b.md", "[v](1.10)\n"),
+        ]);
+        assert_eq!(
+            joined(
+                &tree,
+                "(file :path ?p (link :url ?u)) (group ?p (join ?u @urls))",
+                "p",
+                "urls"
+            ),
+            [
+                (
+                    "a.md".to_owned(),
+                    text("https://b.example/x\nhttps://a.example/")
+                ),
+                ("b.md".to_owned(), text("1.10")),
+            ]
+        );
+    }
+
+    #[test]
+    fn join_aggregate_renders_distinct_nodes_in_document_order() {
+        let tree = files(&[(
+            "a.md",
+            "# Doc\n\n## Zeta\n\nSee [c](3) [a](1) [b](2).\n\n## Alpha\n\nNo links.\n",
+        )]);
+        assert_eq!(
+            joined(
+                &tree,
+                r#"(section :level 2 :title ?t (link)? @l) @s (group (join @s "- {?t}" @toc))"#,
+                "",
+                "toc"
+            ),
+            [(String::new(), text("- Zeta\n- Alpha"))],
+            "a section matched with three links joins once"
+        );
+        assert_eq!(
+            joined(
+                &tree,
+                r#"(section :level 2 :title ?t (link)? @l) @s (group (join @s "{?t}" ", " @toc))"#,
+                "",
+                "toc"
+            ),
+            [(String::new(), text("Zeta, Alpha"))]
+        );
+        assert_eq!(
+            joined(
+                &tree,
+                r#"(section :level 2 :title ?t (link)? @l) @s (group ?t (join @l "{@l.url}" @urls))"#,
+                "t",
+                "urls"
+            ),
+            [
+                ("Alpha".to_owned(), text("")),
+                ("Zeta".to_owned(), text("3\n1\n2")),
+            ],
+            "links join in document order; a group without links joins to the empty text"
+        );
+        assert_eq!(
+            joined(
+                &tree,
+                "(section :level 2 :title ?t (link)? @l) @s (group ?t (join @l @raw))",
+                "t",
+                "raw"
+            ),
+            [
+                ("Alpha".to_owned(), text("")),
+                ("Zeta".to_owned(), text("[c](3)\n[a](1)\n[b](2)")),
+            ],
+            "a node item renders its source by default"
+        );
+    }
+
+    #[test]
+    fn join_aggregate_templates_read_only_what_the_item_determines() {
+        for (query, template, name) in [
+            (
+                r#"(file (heading :level ?l) @x (paragraph) @x) (group (join @x "{?l}" @j))"#,
+                r#""{?l}""#,
+                "?l",
+            ),
+            (
+                r#"[(heading :level ?x) @h (heading :text ?x) @h] (group (join @h "{?x}" @j))"#,
+                r#""{?x}""#,
+                "?x",
+            ),
+            (
+                r#"(section :title ?t (link :url ?u) @l) @s (group (join @s "{?t} {?u}" @j))"#,
+                r#""{?t} {?u}""#,
+                "?u",
+            ),
+            (
+                r#"(section (link) @l) @s (group (join @s "{@l.url}" @j))"#,
+                r#""{@l.url}""#,
+                "@l",
+            ),
+        ] {
+            let error = read_error(query);
+            assert!(mentions(&error).contains(name), "{query}: {error:?}");
+            assert_points_into(query, template, &error);
+        }
+        let query = "(code :lang ?l) @c (group ?l (join @c @j (>= 1)))";
+        let error = read_error(query);
+        assert!(mentions(&error).contains("join"), "{query}: {error:?}");
+        assert_points_into(query, "(>= 1)", &error);
+    }
+}
+
+mod grouped_edits {
+    use super::*;
+
+    #[test]
+    fn grouped_edits_render_once_per_target_node() {
+        assert_eq!(
+            rewritten(
+                &[
+                    ("a.md", "# A\n\n```\nx\n```\n\n```\ny\n```\n"),
+                    ("b.md", "# B\n\nText.\n"),
+                ],
+                r#"(file (heading :level 1) @h (code :inline false)? @c) (group @h (count @c @n)) (insert-after @h "\n\n{@n} code blocks")"#,
+            ),
+            BTreeMap::from([
+                (
+                    "a.md".to_owned(),
+                    "# A\n\n2 code blocks\n\n```\nx\n```\n\n```\ny\n```\n".to_owned()
+                ),
+                (
+                    "b.md".to_owned(),
+                    "# B\n\n0 code blocks\n\nText.\n".to_owned()
+                ),
+            ])
+        );
+
+        let toc = r#"(file (directive :name "toc") @m (section :level 2 :title ?t :id ?id) @s) (group @m (join @s "- [{?t}](#{?id})" @toc)) (replace @m ":::toc\n{@toc}\n:::")"#;
+        let stale = "# Doc\n\n:::toc\nstale\n:::\n\n## One\n\nText.\n\n## Two\n\n## Three\n";
+        let fresh = "# Doc\n\n:::toc\n- [One](#one)\n- [Two](#two)\n- [Three](#three)\n:::\n\n## One\n\nText.\n\n## Two\n\n## Three\n";
+        assert_eq!(
+            rewritten(&[("a.md", stale)], toc),
+            BTreeMap::from([("a.md".to_owned(), fresh.to_owned())])
+        );
+        assert_eq!(
+            rewritten(&[("a.md", fresh)], toc),
+            BTreeMap::new(),
+            "a second run changes nothing"
+        );
+    }
+
+    #[test]
+    fn grouped_edits_read_only_keys_aggregates_and_their_target() {
+        for (query, template, name) in [
+            (
+                r#"(heading :level ?l) @h (group @h) (replace @h "{?l|times:#}")"#,
+                r#""{?l|times:#}""#,
+                "?l",
+            ),
+            (
+                r#"(file (heading) @h (paragraph) @p) (group @h (count @p @n)) (replace @h "{@p.text}")"#,
+                r#""{@p.text}""#,
+                "@p",
+            ),
+        ] {
+            let error = read_error(query);
+            assert!(mentions(&error).contains(name), "{query}: {error:?}");
+            assert_points_into(query, template, &error);
+        }
+    }
+}

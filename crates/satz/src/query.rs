@@ -32,7 +32,7 @@ use std::time::SystemTime;
 pub(crate) use self::define::Defines;
 pub(crate) use self::lex::{Kind, Token};
 pub(crate) use self::matcher::lines;
-pub(crate) use self::read::{Importer, Reader, suggest, unexpected};
+pub(crate) use self::read::{Importer, Reader, compute, suggest, unexpected};
 
 use self::group::Group;
 use self::pattern::{Check, Operand, Pattern, Relate};
@@ -534,6 +534,8 @@ pub struct Query {
     params: BTreeMap<String, ParamKind>,
     sorts: Vec<SortKey>,
     printed: Vec<String>,
+    /// The variables expression placeholders read, at their placeholder.
+    computed: Vec<(String, usize)>,
     unit: Option<Unit>,
     edits: Vec<EditForm>,
     predicates: Vec<predicate::Predicate>,

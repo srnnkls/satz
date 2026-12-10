@@ -39,7 +39,7 @@ tasks:
     files: ["crates/satz/src/edit.rs", "crates/satz/src/query.rs", "crates/satz/src/lint.rs", "crates/satz-cli/src/edits.rs", "crates/satz-cli/src/lint.rs", "crates/satz-cli/src/query.rs", "tests/cli/query.md", "tests/cli/lint.md"]
   - id: SQT-006
     content: "Expression placeholders: {(op operand…)|filters} read by the sq reader in edit templates and in module and inline rule messages, before singleton checks so their variables count as uses; numeric param requirements fed to the query; unbound variables and unknown operators rejected with caret and hint at the template or message (TR-3); evaluated through Expr::eval; a non-number operand or division by 0 renders empty (FR-2, FR-7, AD-7, AC-3)"
-    status: pending
+    status: done
     active_form: "Reading arithmetic in placeholders"
     domain: rust
     depends_on: [SQT-005]
@@ -60,7 +60,7 @@ tasks:
     files: ["crates/satz/src/query/read.rs", "crates/satz/src/query/check.rs", "crates/satz/src/query.rs", "crates/satz/src/lint/run.rs", "crates/satz/src/lint/module.rs", "crates/satz/src/query/tests.rs", "crates/satz/src/lint/tests/"]
   - id: SQT-009
     content: "--raw @name: prints each row's values of a value capture, or each node's source for a node capture, verbatim with a line break each, after --sort and --limit; rejects a name the query lacks and --raw with --json, --text, --count or edits (FR-5, TR-4, AD-8, AC-8, AC-11)"
-    status: pending
+    status: done
     active_form: "Printing values raw"
     domain: rust
     depends_on: [SQT-005]
@@ -76,7 +76,7 @@ tasks:
 meta:
   created: 2026-12-02
   last_updated: 2026-12-03
-  progress: 5/10
+  progress: 7/10
 
 phases:
   - name: Foundation

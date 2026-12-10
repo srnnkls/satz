@@ -93,11 +93,14 @@ pub(crate) fn run(args: &Args, config: &Source, out: &mut impl Write) -> Result<
         .map_err(|error| Failure::chain(&error))?;
     if query.has_edits() {
         let Output {
-            json, text, count, ..
+            json,
+            text,
+            count,
+            ref raw,
         } = args.output;
-        if json || text || count || args.limit.is_some() {
+        if json || text || count || raw.is_some() || args.limit.is_some() {
             return Err(Failure::new(
-                "a query with edits prints their diff; drop --json, --text, --count and --limit",
+                "a query with edits prints their diff; drop --json, --text, --count, --raw and --limit",
             ));
         }
         let changes = query
@@ -121,11 +124,8 @@ pub(crate) fn run(args: &Args, config: &Source, out: &mut impl Write) -> Result<
     if let Some(limit) = args.limit {
         rows.truncate(limit);
     }
-    if let Some(name) = &args.output.raw {
-        #[expect(clippy::todo, reason = "raw output reads node sources")]
-        {
-            todo!("print {name} verbatim")
-        }
+    if let Some(raw) = &args.output.raw {
+        return raw_values(out, &query, &corpus.tree, &rows, raw);
     }
     let printer = Printer {
         query: &query,
@@ -139,6 +139,46 @@ pub(crate) fn run(args: &Args, config: &Source, out: &mut impl Write) -> Result<
         printer.listing(out, &rows, args.output.text)?;
         if rows.len() < total {
             eprintln!("satz: {} of {total} rows shown", rows.len());
+        }
+    }
+    Ok(Status::Clean)
+}
+
+/// Each row's values of the capture `raw` names, or each node's source,
+/// verbatim with a line break each.
+fn raw_values(
+    out: &mut impl Write,
+    query: &Query,
+    tree: &Tree,
+    rows: &[Row],
+    raw: &str,
+) -> Result<Status, Failure> {
+    let Some(name) = raw
+        .strip_prefix('@')
+        .filter(|name| query.captures().iter().any(|capture| capture == name))
+    else {
+        return Err(Failure::new(format!(
+            "--raw {raw} names no capture of the query"
+        )));
+    };
+    for capture in rows.iter().filter_map(|row| row.captures.get(name)) {
+        match capture {
+            Capture::Value(value) => writeln!(out, "{value}")?,
+            Capture::Values(values) => {
+                for value in values {
+                    writeln!(out, "{value}")?;
+                }
+            }
+            Capture::Nodes(hits) | Capture::Collected(hits) => {
+                for hit in hits {
+                    if let Hit::Node(id) = hit
+                        && let Some(node) = tree.get(*id)
+                    {
+                        writeln!(out, "{}", node.source())?;
+                    }
+                }
+            }
+            _ => {}
         }
     }
     Ok(Status::Clean)
