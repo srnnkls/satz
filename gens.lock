@@ -1,0 +1,15 @@
+# Written by gens: the commit each git registry is pinned to. `gens update` moves pins.
+{
+  registries = {
+    gens = {
+      git = "https://github.com/srnnkls/gens",
+      tag = "v0.1.17",
+      dir = "core",
+      commit = "4ee10b8b74a393e64c513c2c1fb9ed733bc89754",
+    },
+    loqui = {
+      git = "https://github.com/srnnkls/loqui.git",
+      commit = "613f0bbcd3a9f2598792655d254e027bc9f57b81",
+    },
+  },
+}

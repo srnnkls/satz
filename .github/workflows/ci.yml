@@ -1,67 +1,67 @@
 name: ci
-
 on:
   push:
-    branches: [main]
-  pull_request:
-    branches: [main]
-
+    branches:
+      - main
+  pull_request: null
 permissions:
   contents: read
-
 concurrency:
-  group: ci-${{ github.ref }}
+  group: "ci-${{ github.ref }}"
   cancel-in-progress: true
-
 env:
   CARGO_BUILD_WARNINGS: deny
-
 jobs:
   test:
-    name: test (${{ matrix.os }})
-    runs-on: ${{ matrix.os }}
+    name: "test (${{ matrix.os }})"
+    runs-on: "${{ matrix.os }}"
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest]
+        os:
+          - ubuntu-latest
+          - macos-latest
+    timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v6
-      - run: rustup toolchain install
-      - uses: Swatinem/rust-cache@v2
-      - uses: jdx/mise-action@v4
-      - uses: actions/cache@v6
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+      - run: "rustup toolchain install"
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      - uses: jdx/mise-action@c2a87611a18de5b3828c5652fe268e992400cb5c # v4.3.0
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
-          path: ~/.cache/satz/models
+          path: "~/.cache/satz/models"
           key: model-potion-base-2M-389b9f64be5aa4ae7a6bc6fe95ef20ce485ae5da
-      - run: mise run model
-      - run: cargo test --workspace --all-targets --all-features --locked
-      - run: cargo test --workspace --doc --all-features --locked
-
+      - run: "mise run model"
+      - run: "cargo test --workspace --all-targets --all-features --locked"
+      - run: "cargo test --workspace --doc --all-features --locked"
   gate:
-    runs-on: ubuntu-latest
+    runs-on: "${{ matrix.os }}"
     steps:
-      - uses: actions/checkout@v6
-      - run: rustup toolchain install
-      - uses: Swatinem/rust-cache@v2
-      - uses: jdx/mise-action@v4
-      - uses: actions/cache@v6
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          path: ~/.cache/satz/models
-          key: model-potion-base-2M-389b9f64be5aa4ae7a6bc6fe95ef20ce485ae5da
-      - run: mise run model
-      - run: mise run loqui:check
-
+          persist-credentials: false
+      - uses: jdx/mise-action@3277a0f272901982804abc53abd93520db809be4 # v5.4.0
+      - run: "mise run loqui:gens"
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      - run: "hk check --all"
+    strategy:
+      fail-fast: false
+      matrix:
+        os:
+          - ubuntu-latest
+    timeout-minutes: 30
   parity:
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v6
-      - run: rustup toolchain install
-      - uses: Swatinem/rust-cache@v2
-      - uses: jdx/mise-action@v4
-      - uses: actions/cache@v6
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+      - run: "rustup toolchain install"
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      - uses: jdx/mise-action@c2a87611a18de5b3828c5652fe268e992400cb5c # v4.3.0
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
-          path: ~/.cache/satz/models
+          path: "~/.cache/satz/models"
           key: model-potion-base-2M-389b9f64be5aa4ae7a6bc6fe95ef20ce485ae5da
-      - run: mise run model
-      - run: mise run parity
-      - run: mise run cli
+      - run: "mise run model"
+      - run: "mise run test:parity"
+      - run: "mise run test:cli"

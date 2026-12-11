@@ -85,9 +85,11 @@ guide.md:9:4: warning [duplicate-heading] heading repeated; first occurrence on 
 ## Development
 
 ```sh
-mise run loqui:check   # rustfmt, lint table, Clippy, tests, cargo deny
-mise run cli           # the CLI contract, as scrut tests
-mise run parity        # satz against the pinned henia, as scrut tests
+hk check --all          # rustfmt, Clippy, cargo tests, cargo deny, workflows, gens drift
+mise run test           # every suite below
+mise run test:cargo     # the Cargo workspace's tests
+mise run test:cli       # the CLI contract, as scrut tests
+mise run test:parity    # satz against the pinned henia, as scrut tests
 ```
 
 ## Status

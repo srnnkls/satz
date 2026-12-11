@@ -1,12 +1,19 @@
 [tools]
 cargo-deny = "0.22.0"
 "github:facebookincubator/scrut" = "0.4.3"
+cargo-dist = "0.34.0"
+hk = "2.14.0"
+jactionlint = "2.7.1"
+release-plz = "0.4.3"
+shellcheck = "0.11.0"
+uv = "0.13.9"
+
+[tools.rust]
+components = ["clippy", "rustfmt"]
+version = "1.100.1"
 
 [env]
 CARGO_BUILD_WARNINGS = "deny"
-
-[tasks.loqui]
-file = "git::https://github.com/srnnkls/loqui.git//bin/loqui?ref=2f3c6e14dcd3b50a143501a64ffe8bfe2704d11e"
 
 [tasks.model]
 description = "Fetch the pinned Model2Vec model for the parity tests"
@@ -26,14 +33,14 @@ done
 shasum -a 256 -c "$DIR.sha256"
 '''
 
-[tasks.cli]
+[tasks."test:cli"]
 description = "Check satz's CLI contract on the scrut tests"
 run = '''
 cargo build --quiet --package satz-cli
 PATH="$PWD/target/debug:$PATH" scrut test tests/cli
 '''
 
-[tasks.parity]
+[tasks."test:parity"]
 description = "Compare satz's CLI with the pinned henia's on the scrut parity tests"
 depends = ["model"]
 tools = { "github:srnnkls/henia-go" = "0.1.0-alpha.36" }
@@ -41,3 +48,25 @@ run = '''
 cargo build --quiet --package satz-cli
 PATH="$PWD/target/debug:$PATH" PARITY_MODEL="${XDG_CACHE_HOME:-$HOME/.cache}/satz/models/potion-base-2M-389b9f6" scrut test tests/parity
 '''
+
+[tasks."loqui:gens"]
+description = "Install gens globally at the release gens.lock pins for the gens registry"
+run = '''
+version=$(sed -n '/^ *gens = {$/,/^ *},$/s/^ *tag = "v\([^"]*\)".*/\1/p' gens.lock)
+test -n "$version" || { echo 'loqui:gens: gens.lock pins no tag for the gens registry' >&2; exit 1; }
+mise use -g "github:srnnkls/gens@$version"
+'''
+
+[tasks.test]
+depends = ["test:*"]
+description = "Run every test suite"
+
+[tasks."test:cargo"]
+description = "Run the Cargo workspace's tests"
+run = "cargo test --workspace"
+
+[hooks]
+postinstall = "hk install --mise"
+
+[settings]
+experimental = true
