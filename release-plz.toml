@@ -1,5 +1,5 @@
 [workspace]
-changelog_config = ".loqui/rust-release/cliff.toml"
+changelog_config = ".loqui/rust/cliff.toml"
 git_tag_name = "v{{ version }}"
 git_tag_enable = false
 git_release_enable = false
