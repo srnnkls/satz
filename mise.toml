@@ -64,6 +64,7 @@ description = "Run every test suite"
 [tasks."test:cargo"]
 description = "Run the Cargo workspace's tests"
 run = "cargo test --workspace"
+depends = ["model"]
 
 [hooks]
 postinstall = "hk install --mise"
