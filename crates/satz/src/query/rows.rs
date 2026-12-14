@@ -4,9 +4,11 @@
 use std::cmp::Ordering;
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::fmt::Write as _;
+use std::ops::Range;
 
 use super::group::{Aggregate, Group, Input, Op};
 use super::matcher::{Binding, Matcher};
+use super::pattern::Pattern;
 use super::sort::SortBy;
 use super::{Capture, Row, RunError, Value};
 use crate::tree::Tree;
@@ -26,6 +28,8 @@ pub(super) enum Cell {
 pub(super) struct Out {
     cells: Vec<(String, Cell)>,
     vars: BTreeMap<String, String>,
+    /// Value captures' match ranges, by view position.
+    spans: BTreeMap<String, Vec<(usize, Range<usize>)>>,
 }
 
 impl Out {
@@ -37,7 +41,7 @@ impl Out {
     }
 }
 
-impl Matcher<'_, '_> {
+impl<'q> Matcher<'q, '_> {
     /// One row per distinct capture, sort and message value.
     pub(super) fn rows(&self, bindings: Vec<Binding<'_>>) -> Vec<Out> {
         let query = self.query;
@@ -92,10 +96,18 @@ impl Matcher<'_, '_> {
                 let value = binding.vars.get(name).map_or("", String::as_str);
                 let _ = write!(key, "{value:?};");
             }
+            for (name, ranges) in &binding.spans {
+                let _ = write!(key, "{name}{ranges:?};");
+            }
             if seen.insert(key) {
                 rows.push(Out {
                     cells,
                     vars: binding.vars,
+                    spans: binding
+                        .spans
+                        .into_iter()
+                        .map(|(name, ranges)| (name.to_owned(), ranges))
+                        .collect(),
                 });
             }
         }
@@ -105,8 +117,8 @@ impl Matcher<'_, '_> {
     /// One row per group of bindings with equal keys; a group without keys
     /// is one row even over no bindings.
     pub(super) fn group_rows(
-        &self,
-        group: &Group,
+        &mut self,
+        group: &'q Group,
         bindings: &[Binding<'_>],
         tree: &Tree,
     ) -> Result<Vec<Out>, RunError> {
@@ -132,8 +144,8 @@ impl Matcher<'_, '_> {
     }
 
     fn group_row(
-        &self,
-        group: &Group,
+        &mut self,
+        group: &'q Group,
         members: &[&Binding<'_>],
         tree: &Tree,
     ) -> Result<Option<Out>, RunError> {
@@ -165,29 +177,9 @@ impl Matcher<'_, '_> {
                 vars.insert(var.to_owned(), value.clone());
             }
         }
-        let mut results = BTreeMap::new();
-        for aggregate in &group.aggregates {
-            let value = if let Op::Join {
-                template,
-                separator,
-                ..
-            } = &aggregate.op
-            {
-                let items = self.items(&aggregate.input, template.as_deref(), members, tree)?;
-                Some(items.join(separator.as_deref().unwrap_or("\n")))
-            } else {
-                let value = self.evaluate(aggregate, members, &nodes);
-                if let Some((comparison, limit)) = &aggregate.filter
-                    && !value.is_some_and(|v| comparison.holds(v, self.env.number(limit)))
-                {
-                    return Ok(None);
-                }
-                value.map(|v| v.to_string())
-            };
-            if let (Some(out), Some(value)) = (&aggregate.out, value) {
-                results.insert(out.as_str(), value);
-            }
-        }
+        let Some(results) = self.aggregates(group, members, tree, &nodes, &vars)? else {
+            return Ok(None);
+        };
         let cells = query
             .captures
             .iter()
@@ -217,7 +209,80 @@ impl Matcher<'_, '_> {
                 (name.clone(), cell)
             })
             .collect();
-        Ok(Some(Out { cells, vars }))
+        let mut spans: BTreeMap<String, Vec<(usize, Range<usize>)>> = BTreeMap::new();
+        for binding in members {
+            for (name, ranges) in &binding.spans {
+                spans
+                    .entry((*name).to_owned())
+                    .or_default()
+                    .extend(ranges.iter().cloned());
+            }
+        }
+        for ranges in spans.values_mut() {
+            ranges.sort_by_key(|(at, range)| (range.start, range.end, *at));
+            ranges.dedup();
+        }
+        Ok(Some(Out { cells, vars, spans }))
+    }
+
+    /// The outputs of the group's aggregates over `members`, in order;
+    /// `None` when a filter drops the group.
+    fn aggregates(
+        &mut self,
+        group: &'q Group,
+        members: &[&Binding<'_>],
+        tree: &Tree,
+        nodes: &impl Fn(&str) -> Vec<usize>,
+        vars: &BTreeMap<String, String>,
+    ) -> Result<Option<BTreeMap<&'q str, String>>, RunError> {
+        let mut results: BTreeMap<&str, String> = BTreeMap::new();
+        let roots = group.root().map_or_else(Vec::new, nodes);
+        for aggregate in &group.aggregates {
+            let read = |results: &BTreeMap<&str, String>, name: &str| match name.strip_prefix('@') {
+                Some(output) => results.get(output).and_then(|v| finite(v)),
+                None => vars.get(name).and_then(|v: &String| finite(v)),
+            };
+            let value = if let Op::Join {
+                template,
+                separator,
+                ..
+            } = &aggregate.op
+            {
+                let items = self.items(&aggregate.input, template.as_deref(), members, tree)?;
+                Some(items.join(separator.as_deref().unwrap_or("\n")))
+            } else {
+                let value = match &aggregate.input {
+                    Input::Expr(expr) => expr
+                        .eval(&|name| read(&results, name), &|operand| {
+                            self.env.number(operand)
+                        })
+                        .filter(|v| v.is_finite()),
+                    Input::Pattern(pattern) => {
+                        let per = aggregate
+                            .per
+                            .as_ref()
+                            .map(|(per, _)| self.words(&nodes(per)));
+                        self.over(aggregate, pattern, &roots, per)?
+                    }
+                    _ => self.evaluate(aggregate, members, nodes),
+                };
+                if let Some((comparison, limit)) = &aggregate.filter {
+                    let var = |name: &str| read(&results, name);
+                    let limit = limit.eval(&var, &|operand| self.env.number(operand));
+                    let holds = value
+                        .zip(limit)
+                        .is_some_and(|(v, limit)| comparison.holds(v, limit));
+                    if !holds {
+                        return Ok(None);
+                    }
+                }
+                value.map(|v| v.to_string())
+            };
+            if let (Some(out), Some(value)) = (&aggregate.out, value) {
+                results.insert(out.as_str(), value);
+            }
+        }
+        Ok(Some(results))
     }
 
     /// The distinct items of `input`, nodes in document order or values in
@@ -251,9 +316,8 @@ impl Matcher<'_, '_> {
                 }
             }
             input => {
-                let var = match input {
-                    Input::Var(var) => var.clone(),
-                    Input::Capture(name, _) => format!("@{name}"),
+                let Some(var) = input.bound() else {
+                    return Ok(items);
                 };
                 let mut seen = HashSet::new();
                 for binding in members {
@@ -292,7 +356,53 @@ impl Matcher<'_, '_> {
         Row {
             captures,
             vars: binding.vars.clone(),
+            spans: BTreeMap::new(),
         }
+    }
+
+    /// The prose words of `nodes`.
+    fn words(&self, nodes: &[usize]) -> f64 {
+        nodes
+            .iter()
+            .filter_map(|&e| self.value(e, "prosewords"))
+            .filter_map(|v| finite(&v))
+            .sum()
+    }
+
+    /// The aggregate over `pattern`'s matches below `roots`: a count or rate
+    /// counts every binding, the others read the key of every matched node.
+    fn over(
+        &mut self,
+        aggregate: &Aggregate,
+        pattern: &'q Pattern,
+        roots: &[usize],
+        per: Option<f64>,
+    ) -> Result<Option<f64>, RunError> {
+        let (mut bindings, mut hit) = (0, Vec::new());
+        for &root in roots {
+            for at in self.below(pattern, root) {
+                let found = self.at(pattern, at)?.len();
+                if found > 0 {
+                    bindings += found;
+                    hit.push(at);
+                }
+            }
+        }
+        hit.sort_unstable();
+        hit.dedup();
+        Ok(match (&aggregate.op, per) {
+            (Op::Count, _) => Some(count(bindings)),
+            (Op::Rate, Some(words)) => (words > 0.0).then(|| count(bindings) * 1000.0 / words),
+            _ => {
+                let key = aggregate.key.as_deref().unwrap_or_default();
+                let operands: Vec<f64> = hit
+                    .iter()
+                    .filter_map(|&at| self.value(at, key))
+                    .filter_map(|v| finite(&v))
+                    .collect();
+                reduce(&aggregate.op, &operands)
+            }
+        })
     }
 
     fn evaluate(
@@ -308,6 +418,10 @@ impl Matcher<'_, '_> {
                 if aggregate.op == Op::Count {
                     return Some(count(elements.len()));
                 }
+                if let Some((per, _)) = &aggregate.per {
+                    let words = self.words(&nodes(per));
+                    return (words > 0.0).then(|| count(elements.len()) * 1000.0 / words);
+                }
                 let key = aggregate.key.as_deref().unwrap_or_default();
                 operands.extend(
                     elements
@@ -317,13 +431,12 @@ impl Matcher<'_, '_> {
                 );
             }
             input => {
-                let name = match input {
-                    Input::Var(var) => var.clone(),
-                    Input::Capture(name, _) => format!("@{name}"),
-                };
+                let name = input.bound()?;
                 let mut seen = Vec::new();
                 for value in members.iter().filter_map(|b| b.vars.get(&name)) {
-                    if !seen.contains(&value) {
+                    if matches!(aggregate.op, Op::Sum | Op::Cv | Op::Median) {
+                        operands.extend(finite(value));
+                    } else if !seen.contains(&value) {
                         seen.push(value);
                         operands.extend(finite(value));
                     }
@@ -333,13 +446,7 @@ impl Matcher<'_, '_> {
                 }
             }
         }
-        let first = *operands.first()?;
-        Some(match aggregate.op {
-            Op::Min => operands.iter().copied().fold(first, f64::min),
-            Op::Max => operands.iter().copied().fold(first, f64::max),
-            Op::Sum | Op::Count => operands.iter().sum(),
-            Op::Join { .. } => return None,
-        })
+        reduce(&aggregate.op, &operands)
     }
 
     /// Orders rows stably by the query's sort keys; rows lacking a key's
@@ -443,8 +550,63 @@ impl Matcher<'_, '_> {
             .into_iter()
             .filter(|(name, _)| !name.starts_with('@'))
             .collect();
-        Row { captures, vars }
+        let spans = row
+            .spans
+            .into_iter()
+            .map(|(name, ranges)| {
+                let ranges = ranges
+                    .into_iter()
+                    .filter_map(|(at, range)| Some((self.view.entries[at].id?, range)))
+                    .collect();
+                (name, ranges)
+            })
+            .collect();
+        Row {
+            captures,
+            vars,
+            spans,
+        }
     }
+}
+
+/// `op` over `operands`; `None` without operands.
+fn reduce(op: &Op, operands: &[f64]) -> Option<f64> {
+    let first = *operands.first()?;
+    Some(match op {
+        Op::Min => operands.iter().copied().fold(first, f64::min),
+        Op::Max => operands.iter().copied().fold(first, f64::max),
+        Op::Sum | Op::Count => operands.iter().sum(),
+        Op::Cv => return variation(operands),
+        Op::Median => median(operands),
+        Op::Rate | Op::Let | Op::Join { .. } => return None,
+    })
+}
+
+/// The middle of `values`, or the mean of the middle two.
+fn median(values: &[f64]) -> f64 {
+    let mut sorted = values.to_vec();
+    sorted.sort_by(f64::total_cmp);
+    let middle = sorted.len() / 2;
+    if sorted.len() % 2 == 1 {
+        sorted[middle]
+    } else {
+        f64::midpoint(sorted[middle - 1], sorted[middle])
+    }
+}
+
+/// The population standard deviation of `values` over their mean; `None`
+/// for fewer than two values or a mean of 0.
+fn variation(values: &[f64]) -> Option<f64> {
+    if values.len() < 2 {
+        return None;
+    }
+    let n = count(values.len());
+    let mean = values.iter().sum::<f64>() / n;
+    if mean == 0.0 {
+        return None;
+    }
+    let variance = values.iter().map(|v| (v - mean).powi(2)).sum::<f64>() / n;
+    Some(variance.sqrt() / mean)
 }
 
 fn group_key(group: &Group, binding: &Binding<'_>) -> String {
@@ -453,7 +615,7 @@ fn group_key(group: &Group, binding: &Binding<'_>) -> String {
         let var = match &k.input {
             Input::Var(var) => Some(var.clone()),
             Input::Capture(name, true) => Some(format!("@{name}")),
-            Input::Capture(_, false) => None,
+            Input::Capture(_, false) | Input::Pattern(_) | Input::Expr(_) => None,
         };
         match (var, &k.input) {
             (Some(var), _) => match binding.vars.get(&var) {

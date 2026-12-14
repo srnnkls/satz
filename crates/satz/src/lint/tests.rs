@@ -1,4 +1,8 @@
 mod engine;
+#[cfg(feature = "prose")]
+mod prose;
+#[cfg(feature = "prose")]
+mod prose_rules;
 
 use super::*;
 

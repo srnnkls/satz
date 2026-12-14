@@ -71,16 +71,26 @@ $ satz lint
 guide.md:9:4: warning [duplicate-heading] heading repeated; first occurrence on line 3
 ```
 
+Lint prose for the patterns LLMs overuse with the opt-in `std/prose` rules,
+from a file or from stdin with `-`:
+
+```console
+$ printf 'This matters. The cache holds stale keys.\n' | satz lint - --enable std/prose
+stdin.md:1:1: warning [salience-flag] the sentence declares its importance; state the consequence instead
+```
+
 ## Documentation
 
-- [satz query](docs/query.md): the sq language, its node types, values,
-  captures, grouping, edits and generated text, output and regular
+- [satz query](docs/query.md): the sq language, its node types, prose trees,
+  values, captures, grouping, edits and generated text, output and regular
   expressions.
 - [satz lint](docs/lint.md): `satz.toml`, inline rules, rule modules and
-  their layers, similarity and JSON output.
-- [Std rules](docs/rules.md): the rules satz ships.
-- The library: `cargo doc -p satz --open` documents embedding satz, with
-  frontends, trees, queries, lint plans and semantic models.
+  their layers, opt-in modules, stdin, similarity and JSON output.
+- [Std rules](docs/rules.md): the rules satz ships, the prose rules among
+  them.
+- The library: `cargo doc -p satz --open --features prose` documents
+  embedding satz, with frontends, prose trees, queries, lint plans and
+  semantic models.
 
 ## Development
 

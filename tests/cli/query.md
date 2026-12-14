@@ -425,3 +425,52 @@ $ satz query --path recipes '(file :path ?f (heading :level 1 :text ?t) @h) (gro
 - [Guide](recipes/guide.md)
 - [Notes](recipes/notes.md)
 ```
+
+## Prose
+
+A query naming a prose type or key reads prose trees: paragraphs hold their sentences, and emphasis and strong spans are nodes (AC-1, FR-17).
+
+```scrut
+$ mkdir -p prose && printf 'Run `go test ./...` first. Then e.g. check [v1.2](x.md) notes.\n\n**Recaps.** A closing summary repeats it.\n' > prose/a.md
+```
+
+```scrut
+$ satz query --path prose '(paragraph (sentence) @s)' --text
+@s  prose/a.md  L1  sentence  Run `go test ./...` first.
+Run `go test ./...` first.
+
+@s  prose/a.md  L1  sentence  Then e.g. check [v1.2](x.md) notes.
+Then e.g. check [v1.2](x.md) notes.
+
+@s  prose/a.md  L3  sentence  **Recaps.**
+**Recaps.**
+
+@s  prose/a.md  L3  sentence  A closing summary repeats it.
+A closing summary repeats it.
+
+```
+
+`:prose` is what a reader reads, and `rate` counts nodes per 1,000 prose words of a group key: 4 sentences over 15 words, `e.g.` and `v1.2` two words each.
+
+```scrut
+$ satz query --path prose '(file (strong :lead "true" :prose ?p @p) @b) @f (group @f ?p (count @b @n))'
+?p=Recaps.
+@p  Recaps.
+@b  1 node
+@f  prose/a.md  file
+@n  1
+```
+
+```scrut
+$ satz query --path prose '(file (sentence) @s) @f (group @f (rate @s @f @r))'
+@s  4 nodes
+@f  prose/a.md  file
+@r  266.6666666666667
+```
+
+A structural query keeps the tree without prose.
+
+```scrut
+$ satz query --path prose '(paragraph > (link)) @p'
+@p  prose/a.md  L1  paragraph  Run `go test ./...` first. Then e.g. check [v1.2](x.md) notes.
+```

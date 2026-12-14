@@ -143,6 +143,48 @@ leaves its file holding only the `problem` node.
 
 Files other than Markdown hold paragraphs separated by blank lines.
 
+### Prose
+
+A query that names a `sentence`, `emphasis` or `strong` node, a `:prose`,
+`:prosewords`, `:lead`, `:carry` or [defined](#defined-keys) key, or a `rate` reads prose
+trees, which hold what a reader reads:
+
+| Type | Keys |
+|---|---|
+| `sentence` | `:index`, from 0 within its paragraph; `:carry` |
+| `emphasis`, `strong` | `:lead`, `true` when the span opens its paragraph, heading or cell |
+
+- Every paragraph, in a quote, an item or a directive too, holds its
+  sentences, and each sentence the inline nodes it contains whole. A bold or
+  emphasised span that crosses a sentence boundary follows the paragraph's
+  sentences instead, with its own nodes, so `(paragraph (sentence) . (sentence))`
+  still pairs adjacent sentences. Sentences come from sentencex's English
+  rules; a code span, link, image or inline directive counts as one word.
+- `:prose`, on paragraphs, sentences, headings, cells, spans and links, is the
+  text without markup: entities and escapes decoded, link text kept, code
+  spans, images and inline directives left out, and double-quoted spans
+  removed within their sentence, so a pattern quoted as an example is no
+  instance of it. Curly quotes and apostrophes read straight: `don’t` is
+  `don't`.
+- `:prosewords` counts the words of `:prose`; on a file, section, list, item,
+  quote, table or row it sums the paragraphs, headings and cells below it.
+- `:carry` is the share of a sentence's content words that the sentence
+  before it in its file holds, across paragraphs and headings. Content words
+  are the words outside a list of English function words, compared ignoring
+  case, a trailing `'s` dropped. The file's first sentence and a sentence
+  without content words have none. A [defined key](#defined-keys) carries
+  over the stopwords of a data table instead.
+
+Other queries read the trees above, where `(paragraph > (link))` still finds
+a paragraph's links.
+
+```console
+$ satz query --path docs/notes.md '(paragraph (sentence) @s)'
+@s  docs/notes.md#notes  L3  sentence  Inspect every changed function and report concrete failures with enough context…
+@s  docs/notes.md#review  L7  sentence  Inspect every changed function and report each concrete failure with enough con…
+@s  docs/notes.md#review  L10  sentence  Directive body.
+```
+
 Every type also takes these keys:
 
 - `:text "exact"`, `:contains "case-insensitive"` and `:matches /regexp/`;
@@ -191,6 +233,12 @@ Compared with a variable:
 - `(after ?x)` and `(before ?x)` sort after or before it. `:node (after ?n)`
   lists each pair once and never pairs a node with itself.
 - `(contains ?x)` holds it as a substring, ignoring case.
+- `(word ?x)` or `(word "text")`, on `:prose` only, holds it as a whole word,
+  ignoring case; a phrase may have any whitespace between its words.
+- `(gap ?w @d)`, on a sentence's `:prose`, holds the word `?w` as `word` does
+  and some earlier sentence of the file holds it too; `@d` captures how many
+  sentences back the last one is. `(sentence :prose /\b(?<w>[a-z]{4,})\b/
+  :prose (gap ?w @d))` measures every recurring word.
 - `(covers ?x)` is it or a dotted prefix of it: `code.style` covers
   `code.style.go`.
 - `(within ?x)` is it or a dotted extension of it: `code.style.go` lies within
@@ -245,12 +293,15 @@ query    := form* (pattern | "(" "not" pattern ")")+ group? edit*  ; patterns jo
 edit     := "(" ("replace" | "insert-before" | "insert-after") @capture "template" ")"
           | "(" "delete" @capture ")"
 form     := "(" "define" "(" name (?variable | @capture)* ")" pattern+ ")"
+          | "(" "define" :key "(" measure-fn argument* ")" ")"  ; a defined key
           | "(" "import" module ")"
 pattern  := "(" type item* ")" quant? capture?  ; captures the node
           | "[" pattern+ "]" quant? capture?  ; alternatives
 value    := "string" | word | number | range | /regexp/ | #"regexp" | ?variable
           | $param | "(" "not" value ")" | "(" comparison expr ")" | arith
           | "(" ("after" | "before" | "contains" | "covers" | "within") ?variable ")"
+          | "(" "word" (?variable | "string") ")"  ; on :prose
+          | "(" "gap" ?variable capture? ")"  ; on a sentence's :prose
           | "(" ("near" | "overlap" | "similar") ?variable threshold capture? ")"
 comparison := ">" | ">=" | "<" | "<=" | "older"  ; older takes a number or $param
 expr     := number | $param | ?variable | arith
@@ -262,12 +313,16 @@ quant    := "?" | "*" | "+"  ; only "?" on a top-level pattern
 capture  := "@" name
 group    := "(" "group" key* aggregate* ")"
 key      := ?variable | @capture
-aggregate := "(" "count" (@capture | ?variable) capture? filter? ")"
-          | "(" "sum" measure @capture capture? filter? ")"
-          | "(" ("min" | "max") (measure @capture | :level @capture | ?variable | @value) capture? filter? ")"
+aggregate := "(" "count" (@capture | ?variable | pattern) capture? filter? ")"
+          | "(" ("sum" | "cv" | "median") (measure (@capture | pattern) | @value) capture? filter? ")"
+          | "(" ("min" | "max") (measure (@capture | pattern) | :level (@capture | pattern) | ?variable | @value) capture? filter? ")"
           | "(" "join" (@capture | ?variable) ("template" "separator"?)? capture? ")"
-measure  := ":words" | ":lines" | ":chars"
-filter   := "(" (">" | ">=" | "<" | "<=") (number | $param) ")"
+          | "(" "rate" (@capture | pattern) @key-capture capture? filter? ")"
+          | "(" "let" capture gexpr filter? ")"
+measure  := ":words" | ":lines" | ":chars" | ":prosewords" | ":carry" | :defined-key
+filter   := "(" (">" | ">=" | "<" | "<=") gexpr ")"
+gexpr    := number | $param | ?variable | @output | "(" ("+" | "-" | "*" | "/") gexpr+ ")"
+          ; variables: group keys; outputs: of earlier aggregates
 template := "text {placeholder} text"  ; "{(" always starts arith
 placeholder := (@capture ("." key)? | ?variable | $param | arith) ("|" name (":" text)?)*
 comment  := ";" to the end of the line
@@ -345,6 +400,8 @@ modules do (see [satz lint](lint.md#forms)):
 - `(define (name ?var @capture ...) pattern...)` names a pattern. A call
   passes the variables and captures it binds; every other variable stays
   local to each call.
+- `(define :name (measure argument...))` names a key; see
+  [Defined keys](#defined-keys).
 - `(import module)` brings in a module's defines: a std module as
   `std/structure`, or a module of the user's or the project's layer by its
   path.
@@ -373,6 +430,29 @@ satz query '(define (reach ?a ?b) (file :path ?a (link :url ?b)))
             (define (reach ?a ?b) (file :path ?a (link :url ?m)) (reach ?m ?b))
             (file :path ?p) @f (reach ?p "c.md")'
 ```
+
+### Defined keys
+
+Keys stay names; a measure that takes arguments gets a name once, and the
+name then reads like any key: in patterns, aggregates and sort keys.
+
+```
+(define :variety (mattr :prose 50))
+(file :variety (< $min-variety) @v) @f
+```
+
+- `(mattr :prose window)` is the moving-average type-token ratio of the prose
+  words over windows of that many words: the mean share of distinct words
+  per window. A word keeps its inner apostrophes and compares ignoring case.
+  It applies wherever `:prosewords` does, and with fewer words than the
+  window it is unbound.
+- `(carry "table")` is `:carry` with the stopwords of a data table, a list's
+  values or a table's keys, on sentences. A run without the table fails.
+- An argument may be a `$param`, as in `(mattr :prose $window)`, so a lint
+  module or `satz.toml` sets it.
+- A defined key names no key of the schema, and a module exports it like a
+  define. Templates read stored keys only; capture a defined key's value, as
+  `:variety (> 0) @v`, to print it.
 
 ## Grouping
 
@@ -403,12 +483,32 @@ $ satz query '(file :path ?f (paragraph) @p) (group ?f (count @p @n) (sum :words
   `(count ?x)` or `(count @x)` the distinct values of a variable or value
   capture. Empty captures count 0, so `(file (code)? @c) @f` reports files
   without code as 0.
-- `sum`, `min` and `max` read `:words`, `:lines` or `:chars` from the distinct
-  nodes of a capture; `min` and `max` also read `:level`, or the numeric
-  values of a `?variable` or value capture. With no operand, the result is
-  unbound.
-- A filter such as `(>= 3)` or `(< $min)` drops the groups that fail it, and
-  those whose result is unbound.
+- `sum`, `min`, `max`, `cv` and `median` read `:words`, `:lines`, `:chars`,
+  `:prosewords`, `:carry` or a defined key from the distinct nodes of a capture;
+  `min` and `max` also read `:level`, or the numeric values of a `?variable`.
+  Over a value capture, `min` and `max` read its distinct values, and `sum`,
+  `cv` and `median` every match's value. With no operand, the result is
+  unbound. `(median :carry @s @m)` is the middle value, or the mean of the
+  middle two.
+- `(rate @m @f @r)` is the distinct nodes of `@m` per 1,000 prose words of
+  the nodes of `@f`, which keys the group; without prose words the rate is
+  unbound. `(cv :prosewords @s @v)` is the standard deviation of a measure
+  over its mean across the distinct nodes of `@s`, unbound for fewer than two
+  nodes or a mean of 0.
+- An aggregate may read a pattern instead of a capture. It matches below the
+  nodes of the group's one node key and captures nothing; its variables stay
+  local. `count` and `rate` then count every match, so a regexp with a named
+  group counts its occurrences, and the others read the key of every node it
+  matches. Several such aggregates measure one group without joining their
+  patterns:
+  `(file) @f (group @f (count (sentence :prose /(?<c>\w+n't)/) @n) (sum :prosewords (sentence) @w))`.
+- `(let @r expr)` computes `@r` from numbers, `$params`, group keys and the
+  outputs of the aggregates before it: `(let @r (* 1000 (/ @n @w)) (> $max))`.
+  Dividing by 0 or reading an unbound output leaves it unbound.
+- A filter such as `(>= 3)`, `(< $min)` or `(> (* ?h $ratio))` drops the
+  groups that fail it, and those whose result is unbound. Its variables are
+  group keys and its outputs those of earlier aggregates; a value that is no
+  number fails it.
 - `(join @c "template" "separator")` joins the distinct items of a capture or
   variable into text: nodes in document order, values in the order they first
   appear. The template renders once per item, and the separator, a line break
@@ -628,7 +728,11 @@ Go's `regexp`, with these differences:
 - `\<` and `\>` are start- and end-of-word boundaries; RE2 rejects them.
 - `\Q…\E` quoting and `\C` are rejected; RE2 accepts them.
 
-Named groups take either form, `(?<name>…)` or `(?P<name>…)`.
+Named groups take either form, `(?<name>…)` or `(?P<name>…)`. A regexp with
+named groups binds once per match: two matches in one node are two rows.
+A value capture after a regexp or `(word …)` on `:prose` also holds where
+its match lies in the file, which a lint rule's `:at` and `:related` point
+at; see [lint](lint.md#rule-keys).
 
 ## Output
 

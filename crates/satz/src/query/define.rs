@@ -1,11 +1,13 @@
 //! Defines: named patterns with parameters, `(define (name ?var @capture …)
-//! pattern…)`, and their expansion where a pattern calls them.
+//! pattern…)`, and their expansion where a pattern calls them; and defined
+//! keys, `(define :name (measure …))`.
 
 use std::collections::{BTreeMap, BTreeSet};
 
 use regex::Regex;
 
 use super::lex::{Kind, Token};
+use super::metric::Metric;
 use super::read::{Reader, is_form, unexpected};
 use super::{ReadError, ReadErrorKind};
 
@@ -22,17 +24,50 @@ pub(crate) struct Define {
 }
 
 /// Defines by name, as a module exports them to its importers.
-pub(crate) type Defines = BTreeMap<String, Define>;
+#[derive(Debug, Clone, Default, PartialEq)]
+pub(crate) struct Defines {
+    pub(crate) patterns: BTreeMap<String, Define>,
+    pub(crate) keys: BTreeMap<String, Metric>,
+}
+
+impl Defines {
+    /// Adds what a `(define …)` form defined.
+    pub(crate) fn insert(&mut self, defined: Defined) {
+        match defined {
+            Defined::Pattern(name, define) => {
+                self.patterns.insert(name, define);
+            }
+            Defined::Key(name, metric) => {
+                self.keys.insert(name, metric);
+            }
+        }
+    }
+}
+
+/// What a `(define …)` form defines: a pattern or a key.
+pub(crate) enum Defined {
+    Pattern(String, Define),
+    Key(String, Metric),
+}
 
 impl Reader<'_> {
     /// Reads the `(define …)` form opened by `open`, whose head the reader
-    /// has just passed, and makes it callable by what follows.
-    pub(crate) fn define(&mut self, open: &Token) -> Result<(String, Define), ReadError> {
+    /// has just passed, and makes it callable or readable by what follows.
+    pub(crate) fn define(&mut self, open: &Token) -> Result<Defined, ReadError> {
+        if self.peek().kind == Kind::Key {
+            let (name, metric) = self.define_key()?;
+            return Ok(Defined::Key(name, metric));
+        }
+        let (name, define) = self.define_pattern(open)?;
+        Ok(Defined::Pattern(name, define))
+    }
+
+    fn define_pattern(&mut self, open: &Token) -> Result<(String, Define), ReadError> {
         let signature = self.next();
         if signature.kind != Kind::Open {
             return Err(unexpected(
                 &signature,
-                "a signature, as in (define (titled ?t) ...)",
+                "a signature, as in (define (titled ?t) ...), or a :key, as in (define :variety (mattr :prose 50))",
             ));
         }
         let name = self.next();
@@ -147,7 +182,20 @@ impl Reader<'_> {
     /// Makes callable the `defines` that the `(import …)` naming `name`
     /// brings.
     pub(crate) fn import(&mut self, name: &Token, defines: Defines) -> Result<(), ReadError> {
-        for (key, define) in defines {
+        for (key, metric) in defines.keys {
+            if self.keys.contains_key(&key) {
+                return Err(ReadError::syntax(
+                    name.pos,
+                    format!(
+                        "(import {}) defines :{key}, which is already defined here",
+                        name.text
+                    ),
+                )
+                .with_hint("rename one of the keys"));
+            }
+            self.keys.insert(key, metric);
+        }
+        for (key, define) in defines.patterns {
             if self.defines.contains_key(&key) {
                 return Err(ReadError::syntax(
                     name.pos,

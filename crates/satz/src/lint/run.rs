@@ -7,11 +7,12 @@ use std::{iter, slice};
 use super::compile::Compiled;
 use super::load::{Clause, Method};
 use super::{
-    Corpus, Diagnostic, Example, Expect, Outcome, Plan, RuleId, RunError, Score, Selection,
+    Corpus, Diagnostic, Example, Expect, Outcome, Plan, RuleId, RuleMeta, RunError, Score,
+    Selection,
 };
-use crate::query::{self, Environment, Hit, Row, Table, Value};
+use crate::query::{self, Capture, Environment, Hit, Row, Table, Value};
 use crate::similarity::{Shingles, fold};
-use crate::template::{hit, number, render};
+use crate::template::{Sigil, hit, number, placeholders, render};
 use crate::tree::{NodeRef, Origin, Position, Tree};
 
 /// How many shared phrases a finding reports.
@@ -33,21 +34,20 @@ impl Plan {
     /// # Errors
     /// Returns [`RunError::Query`] naming the rule whose query failed.
     pub fn run(&self, corpus: &Corpus, rules: &Selection) -> Result<Vec<Diagnostic>, RunError> {
-        let mut environment = corpus.environment.clone();
+        let prose_base = without_units(&corpus.environment);
+        let mut plain = corpus.environment.clone();
+        let mut prose = prose_base.clone();
         let mut found = Vec::new();
         let mut lexical = BTreeSet::new();
         for (meta, compiled) in self.rules.iter().zip(&self.compiled) {
             if self.disabled.contains(&meta.id) || !rules.includes(meta.id.as_str()) {
                 continue;
             }
-            scope(
-                &mut environment,
-                &corpus.environment,
-                &compiled.params,
-                &compiled.data,
-            );
+            let (tree, base) = tree_for(meta, corpus, &prose_base)?;
+            let environment = if meta.prose { &mut prose } else { &mut plain };
+            scope(environment, base, &compiled.params, &compiled.data);
             let diagnostics = self
-                .evaluate(compiled, &corpus.tree, &environment)
+                .evaluate(compiled, tree, environment)
                 .map_err(|source| RunError::Query {
                     rule: meta.id.clone(),
                     source,
@@ -88,20 +88,22 @@ impl Plan {
     /// Returns [`RunError::UnknownRule`] when the plan lacks the example's
     /// rule, and [`RunError::Query`] when the rule's query fails.
     pub fn run_example(&self, example: &Example, corpus: &Corpus) -> Result<Outcome, RunError> {
-        let compiled = self
+        let (meta, compiled) = self
             .rules
             .iter()
-            .position(|rule| rule.id == example.rule)
-            .and_then(|index| self.compiled.get(index))
+            .zip(&self.compiled)
+            .find(|(rule, _)| rule.id == example.rule)
             .ok_or_else(|| RunError::UnknownRule(example.rule.clone()))?;
+        let prose_base = without_units(&corpus.environment);
+        let (tree, base) = tree_for(meta, corpus, &prose_base)?;
         let mut params = compiled.params.clone();
         params.extend(example.params.clone());
         let mut data = compiled.data.clone();
         data.extend(example.data.clone());
-        let mut environment = corpus.environment.clone();
-        scope(&mut environment, &corpus.environment, &params, &data);
+        let mut environment = base.clone();
+        scope(&mut environment, base, &params, &data);
         let found = self
-            .evaluate(compiled, &corpus.tree, &environment)
+            .evaluate(compiled, tree, &environment)
             .map_err(|source| RunError::Query {
                 rule: example.rule.clone(),
                 source,
@@ -133,7 +135,16 @@ impl Plan {
             {
                 return Err(query::RunError::MissingParam(name));
             }
-            for row in query.run(tree, environment)? {
+            let rows = if query.file_local() {
+                let mut rows = Vec::new();
+                for file in tree.root().children() {
+                    rows.extend(query.run_in_file(tree, environment, file.id())?);
+                }
+                rows
+            } else {
+                query.run(tree, environment)?
+            };
+            for row in rows {
                 found.extend(self.diagnostic(clause, &row, tree, environment)?);
             }
         }
@@ -148,26 +159,31 @@ impl Plan {
         environment: &Environment,
     ) -> Result<Option<Diagnostic>, query::RunError> {
         let rule = &clause.rule;
-        let Some(at) = rule
+        let Some((at, located)) = rule
             .at
             .iter()
             .chain(rule.query.captures())
-            .find_map(|name| node(row, tree, name))
+            .find_map(|name| locate(row, tree, name))
         else {
             return Ok(None);
         };
         if self.disabled_in_file(at, &rule.id) {
             return Ok(None);
         }
-        let origin = match rule.focus.as_ref().and_then(|var| row.vars.get(var)) {
-            Some(value) => focus(&at.node().origin, &at.node().text, value),
-            None => at.node().origin.clone(),
+        let origin = match (
+            located,
+            rule.focus.as_ref().and_then(|var| row.vars.get(var)),
+        ) {
+            (Some(origin), _) => origin,
+            (None, Some(value)) => focus(&at.node().origin, &at.node().text, value),
+            (None, None) => at.node().origin.clone(),
         };
         let related = rule
             .related
             .iter()
-            .find_map(|name| node(row, tree, name))
-            .map_or_default(|related| vec![related.node().origin.clone()]);
+            .map(|name| places(row, tree, name))
+            .find(|places| !places.is_empty())
+            .unwrap_or_default();
         let shared = rule
             .shared
             .as_ref()
@@ -178,9 +194,29 @@ impl Plan {
         let fixes = rule
             .query
             .changes(slice::from_ref(row), tree, &environment.params)?;
+        let shown = placeholders(&rule.message);
+        let prints = |sigil: Sigil, name: &str| {
+            shown
+                .iter()
+                .any(|placeholder| placeholder.sigil == sigil && placeholder.name == name)
+        };
+        let captured = row
+            .captures
+            .iter()
+            .filter(|(name, _)| prints(Sigil::Capture, name))
+            .filter_map(|(name, capture)| match capture {
+                Capture::Value(value) => Some((format!("@{name}"), value.clone())),
+                _ => None,
+            });
+        let bound = row
+            .vars
+            .iter()
+            .filter(|(name, _)| prints(Sigil::Var, name))
+            .map(|(name, value)| (format!("?{name}"), Value::Text(value.clone())));
         let diagnostic = Diagnostic::new(rule.id.clone(), origin, rule.severity, message)
             .with_related(related)
-            .with_fixes(fixes);
+            .with_fixes(fixes)
+            .with_values(captured.chain(bound).collect());
         Ok(Some(match score(clause, row, shared, environment) {
             Some(score) => diagnostic.with_score(score),
             None => diagnostic,
@@ -208,6 +244,33 @@ impl Plan {
                 })
             })
     }
+}
+
+/// The corpus environment without the targets and typed values that index
+/// the tree without prose.
+fn without_units(environment: &Environment) -> Environment {
+    let mut prose = environment.clone();
+    prose.targets.clear();
+    prose.typed.clear();
+    prose
+}
+
+/// The tree a rule runs over, and the environment it starts from.
+fn tree_for<'c>(
+    meta: &RuleMeta,
+    corpus: &'c Corpus,
+    prose_base: &'c Environment,
+) -> Result<(&'c Tree, &'c Environment), RunError> {
+    if !meta.prose {
+        return Ok((&corpus.tree, &corpus.environment));
+    }
+    let tree = corpus
+        .prose
+        .as_ref()
+        .ok_or_else(|| RunError::MissingProse {
+            rule: meta.id.clone(),
+        })?;
+    Ok((tree, prose_base))
 }
 
 /// Sets the environment's params and data to the corpus's with a rule's
@@ -248,6 +311,57 @@ fn order(diagnostic: &Diagnostic) -> (&str, Option<(u32, u32)>, &str, &str) {
 }
 
 /// The first node `name` captured in `row`.
+/// Where capture `name` locates a finding: the node, and the origin of its
+/// first match range when the capture records one.
+fn locate<'t>(row: &Row, tree: &'t Tree, name: &str) -> Option<(NodeRef<'t>, Option<Origin>)> {
+    if let Some((id, range)) = row.spans(name).first() {
+        let node = tree.get(*id)?;
+        return Some((node, Some(at_range(&node.node().origin, range))));
+    }
+    node(row, tree, name).map(|node| (node, None))
+}
+
+/// The related locations capture `name` gives: each match range it records,
+/// each node a group collected, or else its first node.
+fn places(row: &Row, tree: &Tree, name: &str) -> Vec<Origin> {
+    let spans = row.spans(name);
+    if !spans.is_empty() {
+        return spans
+            .iter()
+            .filter_map(|(id, range)| Some(at_range(&tree.get(*id)?.node().origin, range)))
+            .collect();
+    }
+    match row.captures.get(name) {
+        Some(Capture::Collected(hits)) => hits
+            .iter()
+            .filter_map(|hit| match hit {
+                Hit::Node(id) => tree.get(*id).map(|node| node.node().origin.clone()),
+                Hit::Row(_) => None,
+            })
+            .collect(),
+        _ => node(row, tree, name).map_or_else(Vec::new, |node| vec![node.node().origin.clone()]),
+    }
+}
+
+/// `origin` moved to the source bytes `range` of its file.
+fn at_range(origin: &Origin, range: &std::ops::Range<usize>) -> Origin {
+    let text = origin.source().text();
+    let Some(before) = text.get(..range.start) else {
+        return origin.clone();
+    };
+    let line = count(before.matches('\n').count() + 1);
+    let last = text
+        .get(..range.end.max(range.start + 1).min(text.len()))
+        .map_or(line, |upto| {
+            count(upto.trim_end_matches('\n').matches('\n').count() + 1)
+        });
+    let column = count(range.start - before.rfind('\n').map_or(0, |at| at + 1) + 1);
+    Position::new(range.clone(), line..=last.max(line), column)
+        .ok()
+        .and_then(|position| origin.with_position(Some(position)).ok())
+        .unwrap_or_else(|| origin.clone())
+}
+
 fn node<'t>(row: &Row, tree: &'t Tree, name: &str) -> Option<NodeRef<'t>> {
     match hit(row, name)? {
         Hit::Node(id) => tree.get(*id),

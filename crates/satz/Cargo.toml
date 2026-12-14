@@ -10,12 +10,14 @@ authors.workspace = true
 
 [features]
 semantic = ["dep:model2vec-rs"]
+prose = ["dep:sentencex"]
 
 [dependencies]
 markdown-it-rs.workspace = true
 model2vec-rs = { workspace = true, optional = true }
 regex.workspace = true
 saphyr-parser.workspace = true
+sentencex = { workspace = true, optional = true }
 thiserror.workspace = true
 unicode-properties.workspace = true
 

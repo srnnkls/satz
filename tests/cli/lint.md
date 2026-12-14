@@ -133,7 +133,7 @@ An unknown key, an unknown rule and semantic rules without a model are config er
 
 ```scrut
 $ printf '[lint]\nstage = "source"\n' > satz.toml && satz lint docs 2>&1 | tail -1
-unknown field `stage`, expected one of `rules`, `config`, `disable`, `disable_key`, `semantic`
+unknown field `stage`, expected one of `rules`, `config`, `disable`, `enable`, `disable_key`, `semantic`
 ```
 
 ```scrut
@@ -191,7 +191,7 @@ satz: other.toml: no such file or directory
 
 ```scrut
 $ : > satz.toml && satz lint test
-8 lint examples passed
+68 lint examples passed
 ```
 
 ## Module layers
@@ -238,7 +238,7 @@ docs/build.md:3:1: warning [no-todo] resolve the TODO
 
 ```scrut
 $ satz lint test
-10 lint examples passed
+70 lint examples passed
 ```
 
 ## Fixes
@@ -300,3 +300,100 @@ make
 
 Text.
 ````
+
+## Opt-in modules
+
+A module with `default: off` runs only when `--enable` or `[lint] enable` names it or one of its rules; `--disable` still wins (FR-12, FR-13, AC-13).
+
+```scrut
+$ rm satz.toml && mkdir -p optin && cat > .satz/lint/opt.md <<'EOF'
+> ---
+> default: off
+> ---
+>
+> ## salience
+>
+> ```sq
+> (rule salience :message "states its importance" (sentence :prose /^This (matters|is important)\b/) @s)
+> ```
+>
+> ### Matches
+>
+> ```md
+> This matters.
+> ```
+>
+> ## shout
+>
+> ```sq
+> (rule shout :message "shouts" (heading :text /^[A-Z ]+$/) @h)
+> ```
+> EOF
+```
+
+```scrut
+$ printf '# LOUD\n\nThis matters.\n' > optin/a.md && satz lint optin
+```
+
+```scrut
+$ satz lint optin --enable opt
+optin/a.md:1:3: warning [shout] shouts
+optin/a.md:3:1: warning [salience] states its importance
+```
+
+```scrut
+$ satz lint optin --enable salience
+optin/a.md:3:1: warning [salience] states its importance
+```
+
+```scrut
+$ satz lint optin --enable opt --disable shout
+optin/a.md:3:1: warning [salience] states its importance
+```
+
+```scrut
+$ satz lint optin --enable salinece 2>&1
+satz: no module or rule salinece; did you mean salience?
+[2]
+```
+
+`satz lint test` runs the examples of default-off modules too, over prose trees where the rule reads prose (FR-14).
+
+```scrut
+$ satz lint test
+71 lint examples passed
+```
+
+## Stdin
+
+`-` lints stdin as one file, shown under `--stdin-path` (default `stdin.md`), which also picks its frontend (FR-16, AC-17).
+
+```scrut
+$ printf 'This matters.\n' | satz lint - --enable salience --stdin-path reply.md --strict
+reply.md:1:1: warning [salience] states its importance
+[1]
+```
+
+```scrut
+$ printf 'This matters.\n' | satz lint - optin --enable salience
+optin/a.md:3:1: warning [salience] states its importance
+stdin.md:1:1: warning [salience] states its importance
+```
+
+```scrut
+$ printf 'x\n' | satz lint - --fix 2>&1
+satz: --fix writes files, and stdin is no file
+[2]
+```
+
+```scrut
+$ printf 'x\n' | satz lint - optin --stdin-path optin/a.md 2>&1
+satz: --stdin-path optin/a.md names a file that is linted too
+[2]
+```
+
+```scrut
+$ satz lint optin --stdin-path reply.md 2>&1
+satz: --stdin-path names stdin, which only - reads
+[2]
+```

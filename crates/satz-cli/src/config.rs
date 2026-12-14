@@ -122,6 +122,7 @@ struct Lint {
     rules: Vec<Rule>,
     config: BTreeMap<String, toml::Table>,
     disable: Vec<String>,
+    enable: Vec<String>,
     disable_key: Option<String>,
     semantic: SemanticTable,
 }
@@ -170,6 +171,7 @@ fn parse(text: &str) -> Result<Config, Failure> {
         .iter()
         .map(|id| rule_id(id))
         .collect::<Result<_, _>>()?;
+    settings.enable = lint.enable.into_iter().collect();
     if let Some(key) = lint.disable_key {
         settings.disable_key = key;
     }

@@ -21,6 +21,20 @@ const STD: [(&str, &str); 4] = [
     ("structure", include_str!("../../std/structure.md")),
 ];
 
+/// satz's std modules that read prose trees, which only a build with the
+/// `prose` feature parses.
+#[cfg(feature = "prose")]
+const PROSE_STD: [(&str, &str); 3] = [
+    ("prose", include_str!("../../std/prose.md")),
+    (
+        "prose-semantic",
+        include_str!("../../std/prose-semantic.md"),
+    ),
+    ("typeset", include_str!("../../std/typeset.md")),
+];
+#[cfg(not(feature = "prose"))]
+const PROSE_STD: [(&str, &str); 0] = [];
+
 /// How a rule scores its findings.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) enum Method {
@@ -57,6 +71,8 @@ pub(super) struct Group {
     pub(super) data: BTreeMap<String, Table>,
     pub(super) meta: BTreeMap<String, String>,
     pub(super) samples: Vec<Sample>,
+    /// Whether the rule runs only when enabled.
+    pub(super) default_off: bool,
 }
 
 /// An example as its module writes it, its settings still untyped.
@@ -90,6 +106,7 @@ impl<'a> Loader<'a> {
     pub(super) fn new(layers: &'a [Layer], spec: &'a Spec) -> Result<Self, CompileError> {
         let std = STD
             .iter()
+            .chain(&PROSE_STD)
             .map(|&(name, text)| (format!("{}/{name}", spec.labels.std), text));
         let layered = layers.iter().flat_map(|layer| {
             layer.files().iter().map(move |file| {
@@ -194,15 +211,31 @@ impl<'a> Loader<'a> {
                 group.clauses.push(clause);
                 continue;
             }
+            let id = clause.rule.id.as_str();
+            if header.params.contains_key(id) {
+                return Err(malformed(format!(
+                    "rule {id} has the name of a param of every rule"
+                )));
+            }
             groups.push(Group {
                 id: clause.rule.id.clone(),
                 module: name.to_owned(),
-                params: header.params.clone(),
+                params: header.params_for(id),
                 data: header.data.clone(),
-                meta: header.meta(clause.rule.id.as_str()),
-                samples: samples.remove(clause.rule.id.as_str()).unwrap_or_default(),
+                meta: header.meta(id),
+                samples: samples.remove(id).unwrap_or_default(),
+                default_off: header.default_off,
                 clauses: vec![clause],
             });
+        }
+        if let Some(stray) = header
+            .rule_params
+            .keys()
+            .find(|id| !groups.iter().any(|group| group.id.as_str() == id.as_str()))
+        {
+            return Err(malformed(format!(
+                "params {stray} is a table, but the module has no rule {stray}"
+            )));
         }
         Ok(Loaded {
             groups,
@@ -258,6 +291,7 @@ pub(super) fn inline(rule: &InlineRule, spec: &Spec) -> Result<Group, CompileErr
         data: rule.data.clone(),
         meta: BTreeMap::new(),
         samples: Vec::new(),
+        default_off: false,
     })
 }
 

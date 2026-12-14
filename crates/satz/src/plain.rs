@@ -1,15 +1,37 @@
 //! The plain-text frontend: paragraphs separated by blank lines.
 
+use std::ops::Range;
 use std::sync::Arc;
 
 use crate::frontend::Frontend;
-use crate::tree::{Node, Origin, Position, Source, Tree};
+use crate::prose::{quoted, sentences, trimmed, word_count};
+use crate::tree::{Node, NodeId, Origin, Position, Prose, ProseBuilder, Source, Tree};
 
 /// Reads any text as paragraphs, each a run of non-blank lines. It claims no
 /// extension; a registry names it as the fallback for files no other
 /// frontend claims.
 #[derive(Debug, Clone, Copy, Default)]
-pub struct Plain;
+pub struct Plain {
+    prose: bool,
+}
+
+impl Plain {
+    /// The frontend reading plain trees.
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// The frontend reading prose trees: every paragraph holds its
+    /// sentences, and paragraphs and sentences carry `:prose` and
+    /// `:prosewords`, which the file sums.
+    #[cfg(feature = "prose")]
+    #[must_use]
+    pub fn with_prose(mut self) -> Self {
+        self.prose = true;
+        self
+    }
+}
 
 impl Frontend for Plain {
     fn name(&self) -> &'static str {
@@ -26,16 +48,34 @@ impl Frontend for Plain {
         text.clone_into(&mut root.body);
         let mut tree = Tree::new(root);
         let root = tree.root().id();
+        let mut words = 0;
         for span in Paragraphs::new(text) {
             let position = position(text, span);
             let mut node = Node::new("paragraph", Origin::within(source, position.clone()));
             text[position.as_ref().map_or(0..0, Position::span)]
                 .trim_end_matches('\n')
                 .clone_into(&mut node.text);
+            let start = position.as_ref().map_or(0, |p| p.span().start);
+            let content = start..start + node.text.len();
             node.position = position;
-            if tree.append(root, node).is_err() {
+            let read = self.prose.then(|| read(text, content));
+            if let Some((prose, _)) = &read {
+                words += set_prose(&mut node, prose.clone());
+            }
+            let Ok(id) = tree.append(root, node) else {
+                break;
+            };
+            if let Some((prose, ranges)) = read
+                && !append_sentences(&mut tree, id, source, &prose, &ranges)
+            {
                 break;
             }
+        }
+        if self.prose
+            && let Some(file) = tree.node_mut(root)
+        {
+            file.attrs
+                .insert("prosewords".to_owned(), words.to_string());
         }
         tree
     }
@@ -55,7 +95,7 @@ impl<'a> Paragraphs<'a> {
 }
 
 impl Iterator for Paragraphs<'_> {
-    type Item = std::ops::Range<usize>;
+    type Item = Range<usize>;
 
     fn next(&mut self) -> Option<Self::Item> {
         let mut start = None;
@@ -76,11 +116,68 @@ impl Iterator for Paragraphs<'_> {
     }
 }
 
-fn position(text: &str, span: std::ops::Range<usize>) -> Option<Position> {
+/// The prose of the paragraph at `span` of `text`, its quoted spans removed
+/// sentence by sentence, and its sentence ranges.
+fn read(text: &str, span: Range<usize>) -> (Prose, Vec<Range<usize>>) {
+    let paragraph = &text[span.clone()];
+    let ranges: Vec<Range<usize>> = sentences(paragraph)
+        .into_iter()
+        .filter_map(|range| trimmed(paragraph, range))
+        .map(|range| span.start + range.start..span.start + range.end)
+        .collect();
+    let mut builder = ProseBuilder::default();
+    builder.exact(paragraph, span.start);
+    let read = builder.finish();
+    let mut cuts: Vec<Range<usize>> = ranges
+        .iter()
+        .filter_map(|range| read.span_of(range))
+        .flat_map(|range| quoted(read.text(), range))
+        .collect();
+    cuts.sort_by_key(|cut| cut.start);
+    (read.without(&cuts), ranges)
+}
+
+/// Gives `node` its prose and `:prosewords`, and returns the word count.
+fn set_prose(node: &mut Node, prose: Prose) -> usize {
+    let words = word_count(prose.text());
+    node.attrs
+        .insert("prosewords".to_owned(), words.to_string());
+    node.prose = Some(prose);
+    words
+}
+
+/// Appends a sentence node per range under `paragraph`; `false` when the
+/// tree is full.
+fn append_sentences(
+    tree: &mut Tree,
+    paragraph: NodeId,
+    source: &Arc<Source>,
+    prose: &Prose,
+    ranges: &[Range<usize>],
+) -> bool {
+    for (index, range) in ranges.iter().enumerate() {
+        let position = position(source.text(), range.clone());
+        let mut node = Node::new("sentence", Origin::within(source, position.clone()));
+        source.text()[range.clone()].clone_into(&mut node.text);
+        node.attrs.insert("index".to_owned(), index.to_string());
+        node.position = position;
+        set_prose(&mut node, prose.restrict(range));
+        if tree.append(paragraph, node).is_err() {
+            return false;
+        }
+    }
+    true
+}
+
+fn position(text: &str, span: Range<usize>) -> Option<Position> {
     let lines = |at: usize| u32::try_from(text[..at].matches('\n').count() + 1).unwrap_or(u32::MAX);
     let line_start = text[..span.start].rfind('\n').map_or(0, |n| n + 1);
     let column = u32::try_from(span.start - line_start + 1).unwrap_or(u32::MAX);
-    let lines = lines(span.start)..=lines(span.start.max(span.end.saturating_sub(1)));
+    let last = text[..span.end]
+        .char_indices()
+        .next_back()
+        .map_or(span.start, |(at, _)| at);
+    let lines = lines(span.start)..=lines(span.start.max(last));
     Position::new(span, lines, column).ok()
 }
 
@@ -93,7 +190,7 @@ mod tests {
     use crate::markdown::Markdown;
 
     fn paragraphs(text: &str) -> Vec<String> {
-        Plain
+        Plain::new()
             .parse(&Arc::new(Source::new("notes.txt", text)))
             .root()
             .children()
@@ -123,9 +220,46 @@ mod tests {
         assert_eq!(paragraphs("\n \n"), Vec::<String>::new());
     }
 
+    #[cfg(feature = "prose")]
+    #[test]
+    fn prose_paragraphs_hold_their_sentences() {
+        let text = "Say \"stop\" now. It works.\n\nOne more.\n";
+        let tree = Plain::new()
+            .with_prose()
+            .parse(&Arc::new(Source::new("notes.txt", text)));
+        let paragraph = tree.root().child(0).unwrap();
+        let prose = paragraph.node().prose.as_ref().unwrap();
+        assert_eq!(prose.text(), "Say now. It works.");
+        let sentences: Vec<&str> = paragraph
+            .children()
+            .map(|s| s.node().text.as_str())
+            .collect();
+        assert_eq!(sentences, ["Say \"stop\" now.", "It works."]);
+        let at = prose.text().find("It").unwrap();
+        assert_eq!(prose.source(at..at + 2), Some(16..18));
+        assert_eq!(tree.root().node().attrs["prosewords"], "6");
+    }
+
+    #[cfg(feature = "prose")]
+    #[test]
+    fn sentences_may_end_in_a_multibyte_character() {
+        let text = "He said ‘go’. She left ’n’ came back’\n";
+        let tree = Plain::new()
+            .with_prose()
+            .parse(&Arc::new(Source::new("notes.txt", text)));
+        let sentences: Vec<&str> = tree
+            .root()
+            .child(0)
+            .unwrap()
+            .children()
+            .map(|s| s.node().text.as_str())
+            .collect();
+        assert_eq!(sentences, ["He said ‘go’.", "She left ’n’ came back’"]);
+    }
+
     #[test]
     fn the_file_holds_the_whole_text_as_its_body() {
-        let tree = Plain.parse(&Arc::new(Source::new("notes.txt", "a\n\nb\n")));
+        let tree = Plain::new().parse(&Arc::new(Source::new("notes.txt", "a\n\nb\n")));
         let file = tree.root().node();
         assert_eq!(file.body, "a\n\nb\n");
         assert_eq!(file.text, "");
@@ -134,7 +268,7 @@ mod tests {
     #[test]
     fn plain_is_the_fallback_beside_markdown() {
         let frontends = Frontends::new(
-            vec![Arc::new(Markdown::new()), Arc::new(Plain)],
+            vec![Arc::new(Markdown::new()), Arc::new(Plain::new())],
             Some("plain"),
         )
         .unwrap();

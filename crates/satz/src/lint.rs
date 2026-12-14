@@ -167,6 +167,7 @@ pub struct Diagnostic {
     related: Vec<Origin>,
     score: Option<Score>,
     fixes: Vec<Change>,
+    values: BTreeMap<String, Value>,
 }
 
 impl Diagnostic {
@@ -186,7 +187,23 @@ impl Diagnostic {
             related: Vec::new(),
             score: None,
             fixes: Vec::new(),
+            values: BTreeMap::new(),
         }
+    }
+
+    /// The finding with the values behind it, by `@capture` and `?variable`.
+    #[must_use]
+    pub fn with_values(mut self, values: BTreeMap<String, Value>) -> Self {
+        self.values = values;
+        self
+    }
+
+    /// The values the rule's message prints: each value capture holding
+    /// one value, such as an aggregate, as `@name`, and each variable as
+    /// `?name`, in text.
+    #[must_use]
+    pub fn values(&self) -> &BTreeMap<String, Value> {
+        &self.values
     }
 
     /// The finding with `related` origins.
@@ -458,6 +475,9 @@ pub struct Settings {
     pub config: BTreeMap<RuleId, RuleConfig>,
     /// Disabled rules.
     pub disable: BTreeSet<RuleId>,
+    /// Module names and rule ids of default-off modules to run; `disable`
+    /// wins over it.
+    pub enable: BTreeSet<String>,
     /// The frontmatter key a file disables rules with: one rule id, a
     /// comma-separated list of them, or a YAML list.
     pub disable_key: String,
@@ -472,6 +492,7 @@ impl Default for Settings {
             rules: Vec::new(),
             config: BTreeMap::new(),
             disable: BTreeSet::new(),
+            enable: BTreeSet::new(),
             disable_key: "satz.lint.disable".to_owned(),
             semantic: false,
         }
@@ -580,6 +601,12 @@ pub struct RuleMeta {
     /// Raw values of the caller's declared meta keys: a key's scalar value,
     /// or its entry for this rule when the module sets a table by rule id.
     pub meta: BTreeMap<String, String>,
+    /// Whether the rule reads what only prose trees hold, and so runs over
+    /// [`Corpus::prose`].
+    pub prose: bool,
+    /// Whether its module is off by default, so the rule runs only when
+    /// [`Settings::enable`] names it or its module.
+    pub default_off: bool,
 }
 
 /// Whether an example must produce findings.
@@ -651,7 +678,10 @@ impl Selection {
 pub struct Corpus {
     /// The files, each a file node under the root.
     pub tree: Tree,
-    /// Targets, typed values, params, data, model and clock.
+    /// The same files as prose trees, which rules reading prose run over.
+    pub prose: Option<Tree>,
+    /// Targets, typed values, params, data, model and clock; targets and
+    /// typed values index [`Corpus::tree`].
     pub environment: Environment,
 }
 
@@ -665,14 +695,33 @@ impl Corpus {
         files: impl IntoIterator<Item = Tree>,
         environment: Environment,
     ) -> Result<Self, TreeError> {
-        let root = Origin::within(&Arc::new(Source::new(CORPUS, "")), None);
-        let mut tree = Tree::new(Node::new(CORPUS, root));
-        let id = tree.root().id();
-        for file in files {
-            tree.graft(id, file)?;
-        }
-        Ok(Self { tree, environment })
+        Ok(Self {
+            tree: grafted(files)?,
+            prose: None,
+            environment,
+        })
     }
+
+    /// The corpus with the prose trees of its files, as a prose frontend
+    /// parses them, grafted in order under a [`CORPUS`] root.
+    ///
+    /// # Errors
+    /// Returns [`TreeError::Full`] when the files hold more nodes than a
+    /// tree can.
+    pub fn with_prose(mut self, files: impl IntoIterator<Item = Tree>) -> Result<Self, TreeError> {
+        self.prose = Some(grafted(files)?);
+        Ok(self)
+    }
+}
+
+fn grafted(files: impl IntoIterator<Item = Tree>) -> Result<Tree, TreeError> {
+    let root = Origin::within(&Arc::new(Source::new(CORPUS, "")), None);
+    let mut tree = Tree::new(Node::new(CORPUS, root));
+    let id = tree.root().id();
+    for file in files {
+        tree.graft(id, file)?;
+    }
+    Ok(tree)
 }
 
 /// Why compiling failed.
@@ -720,6 +769,13 @@ pub enum CompileError {
         /// The reader's error.
         source: ReadError,
     },
+    /// A rule reads prose and follows a relation, whose targets index the
+    /// tree without prose.
+    #[error("rule {rule} reads prose and follows a relation; prose rules run without units")]
+    ProseRelation {
+        /// The rule.
+        rule: RuleId,
+    },
     /// A rule reports a `:score` without a known `:method`.
     #[error("module {module:?}, rule {rule}: :score needs :method jaccard, containment or cosine")]
     Method {
@@ -737,6 +793,21 @@ pub enum CompileError {
         first: String,
         /// The module defining it again.
         second: String,
+    },
+    /// Settings enable a name that is neither a module nor a rule.
+    #[error("no module or rule {name}; {hint}")]
+    UnknownEnable {
+        /// The name.
+        name: String,
+        /// The nearest module names and rule ids.
+        hint: String,
+    },
+    /// An enabled rule compares texts under the semantic model, which the
+    /// settings leave off.
+    #[error("rule {rule} compares texts under a semantic model; enable [lint.semantic]")]
+    SemanticDisabled {
+        /// The rule.
+        rule: RuleId,
     },
     /// Settings configure or disable a rule no module defines.
     #[error("no rule {rule}; {hint}")]
@@ -793,6 +864,12 @@ pub enum RunError {
     /// An example names a rule the plan lacks.
     #[error("no rule {0}")]
     UnknownRule(RuleId),
+    /// A rule reads prose and the corpus holds no prose trees.
+    #[error("rule {rule} reads prose, and the corpus has no prose trees")]
+    MissingProse {
+        /// The rule.
+        rule: RuleId,
+    },
 }
 
 /// Rules compiled from a configuration.
@@ -817,6 +894,15 @@ impl Plan {
     #[must_use]
     pub fn examples(&self) -> &[Example] {
         &self.examples
+    }
+
+    /// Whether a rule [`Plan::run`] would run under `rules` reads prose, so
+    /// the corpus needs [`Corpus::prose`].
+    #[must_use]
+    pub fn reads_prose(&self, rules: &Selection) -> bool {
+        self.rules.iter().any(|rule| {
+            rule.prose && !self.disabled.contains(&rule.id) && rules.includes(rule.id.as_str())
+        })
     }
 }
 

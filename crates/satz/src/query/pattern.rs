@@ -196,12 +196,9 @@ impl Attr {
     pub(super) fn score_at(&self) -> Option<(&str, usize)> {
         match &self.check {
             Check::Constrain {
-                relate: Relate::Similarity(similarity),
+                relate: Relate::Similarity(Similarity { score, .. }) | Relate::Gap(score),
                 ..
-            } => similarity
-                .score
-                .as_ref()
-                .map(|(name, pos)| (name.as_str(), *pos)),
+            } => score.as_ref().map(|(name, pos)| (name.as_str(), *pos)),
             _ => None,
         }
     }
@@ -235,6 +232,8 @@ pub(super) enum Test {
     Regex(Regex),
     Compare(Comparison, Operand),
     Older(Operand),
+    /// A word or phrase in `:prose`.
+    Word(String),
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -270,16 +269,18 @@ impl Comparison {
 
 /// A number written in the query or a `$param`.
 #[derive(Debug, Clone, PartialEq)]
-pub(super) enum Operand {
+pub(crate) enum Operand {
     Number(f64),
     Param(String),
 }
 
-/// Arithmetic over numbers, `$params` and `?variables`.
+/// Arithmetic over numbers, `$params`, `?variables` and, in a group, the
+/// `@outputs` of its earlier aggregates.
 #[derive(Debug, Clone, PartialEq)]
 pub(super) enum Expr {
     Operand(Operand),
     Var(String),
+    Output(String),
     Apply(Op, Vec<Expr>),
 }
 
@@ -287,14 +288,23 @@ impl Expr {
     /// The variables the expression reads, in order of appearance.
     pub(super) fn vars(&self) -> Vec<&str> {
         match self {
-            Self::Operand(_) => Vec::new(),
+            Self::Operand(_) | Self::Output(_) => Vec::new(),
             Self::Var(var) => vec![var],
             Self::Apply(_, args) => args.iter().flat_map(Self::vars).collect(),
         }
     }
 
-    /// The expression's value, or `None` when a variable is unbound or not a
-    /// number, or a divisor is 0.
+    /// The `@outputs` the expression reads, in order of appearance.
+    pub(super) fn outputs(&self) -> Vec<&str> {
+        match self {
+            Self::Operand(_) | Self::Var(_) => Vec::new(),
+            Self::Output(name) => vec![name],
+            Self::Apply(_, args) => args.iter().flat_map(Self::outputs).collect(),
+        }
+    }
+
+    /// The expression's value, or `None` when a variable or output is unbound
+    /// or not a number, or a divisor is 0; `var` reads an output `@name`.
     pub(super) fn eval(
         &self,
         var: &impl Fn(&str) -> Option<f64>,
@@ -303,6 +313,7 @@ impl Expr {
         match self {
             Self::Operand(operand) => Some(number(operand)),
             Self::Var(name) => var(name),
+            Self::Output(name) => var(&format!("@{name}")),
             Self::Apply(op, args) => {
                 let mut values = args.iter().map(|arg| arg.eval(var, number));
                 let first = values.next()??;
@@ -353,6 +364,12 @@ pub(super) enum Relate {
     Contains,
     Covers,
     Within,
+    /// The variable's value as a word or phrase of `:prose`.
+    Word,
+    /// The variable's value as a word of `:prose` that an earlier sentence
+    /// of the file holds; the score capture, and its offset, is how many
+    /// sentences back.
+    Gap(Option<(String, usize)>),
     Similarity(Similarity),
 }
 
@@ -362,6 +379,7 @@ impl Relate {
             Self::Similarity(similarity) => {
                 similarity.score.as_ref().map(|(name, _)| name.as_str())
             }
+            Self::Gap(score) => score.as_ref().map(|(name, _)| name.as_str()),
             _ => None,
         }
     }

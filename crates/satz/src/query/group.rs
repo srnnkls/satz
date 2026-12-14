@@ -4,7 +4,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use super::check::Mention;
 use super::lex::{Kind, Place, Token};
-use super::pattern::{Check, Comparison, Operand, Pattern};
+use super::pattern::{Check, Comparison, Expr, Pattern};
 use super::read::{Reader, suggest, unexpected};
 use super::{Query, ReadError, ReadErrorKind};
 use crate::template::{Sigil, placeholders};
@@ -27,20 +27,44 @@ pub(super) enum Input {
     Var(String),
     /// A capture, and whether it captures a value rather than nodes.
     Capture(String, bool),
+    /// A pattern matched below the node of the group's key capture.
+    Pattern(Box<Pattern>),
+    /// An expression over the group's keys and earlier outputs, as `let`
+    /// reads it.
+    Expr(Expr),
 }
 
 impl Input {
     pub(super) fn var(&self) -> Option<&str> {
         match self {
             Self::Var(var) => Some(var),
-            Self::Capture(..) => None,
+            _ => None,
         }
     }
 
     pub(super) fn capture(&self) -> Option<&str> {
         match self {
             Self::Capture(name, _) => Some(name),
-            Self::Var(_) => None,
+            _ => None,
+        }
+    }
+
+    /// The name a binding holds the input's values under: `?var` as
+    /// `var`, a value capture `@c` as `@c`.
+    pub(super) fn bound(&self) -> Option<String> {
+        match self {
+            Self::Var(var) => Some(var.clone()),
+            Self::Capture(name, _) => Some(format!("@{name}")),
+            Self::Pattern(_) | Self::Expr(_) => None,
+        }
+    }
+
+    fn label(&self) -> String {
+        match self {
+            Self::Var(var) => format!("?{var}"),
+            Self::Capture(name, _) => format!("@{name}"),
+            Self::Pattern(_) => "a pattern".to_owned(),
+            Self::Expr(_) => "an expression".to_owned(),
         }
     }
 }
@@ -51,6 +75,15 @@ pub(super) enum Op {
     Sum,
     Min,
     Max,
+    /// Distinct nodes per 1,000 prose words of the group's nodes.
+    Rate,
+    /// Population standard deviation over mean of a key.
+    Cv,
+    /// The middle value, or the mean of the middle two, of a key or of every
+    /// match's value.
+    Median,
+    /// An expression's value.
+    Let,
     /// The input's items, each through `template`, between `separator`s;
     /// `place` is where the template's text sits in the source.
     Join {
@@ -61,7 +94,9 @@ pub(super) enum Op {
 }
 
 impl Op {
-    const NAMES: [&str; 5] = ["count", "sum", "min", "max", "join"];
+    const NAMES: [&str; 9] = [
+        "count", "sum", "min", "max", "rate", "cv", "median", "let", "join",
+    ];
 
     fn from_name(name: &str) -> Option<Self> {
         match name {
@@ -69,6 +104,10 @@ impl Op {
             "sum" => Some(Self::Sum),
             "min" => Some(Self::Min),
             "max" => Some(Self::Max),
+            "rate" => Some(Self::Rate),
+            "cv" => Some(Self::Cv),
+            "median" => Some(Self::Median),
+            "let" => Some(Self::Let),
             "join" => Some(Self::Join {
                 template: None,
                 separator: None,
@@ -84,16 +123,23 @@ impl Op {
             Self::Sum => "sum",
             Self::Min => "min",
             Self::Max => "max",
+            Self::Rate => "rate",
+            Self::Cv => "cv",
+            Self::Median => "median",
+            Self::Let => "let",
             Self::Join { .. } => "join",
         }
     }
 
-    /// The node keys the aggregate reads from a capture.
+    /// The node keys the aggregate reads from a capture, beside defined
+    /// keys.
     fn keys(&self) -> &'static [&'static str] {
         match self {
-            Self::Count | Self::Join { .. } => &[],
-            Self::Sum => &["words", "lines", "chars"],
-            Self::Min | Self::Max => &["words", "lines", "chars", "level"],
+            Self::Count | Self::Rate | Self::Let | Self::Join { .. } => &[],
+            Self::Sum | Self::Cv | Self::Median => {
+                &["words", "lines", "chars", "prosewords", "carry"]
+            }
+            Self::Min | Self::Max => &["words", "lines", "chars", "prosewords", "carry", "level"],
         }
     }
 }
@@ -103,8 +149,11 @@ pub(super) struct Aggregate {
     pub(super) op: Op,
     pub(super) key: Option<String>,
     pub(super) input: Input,
+    /// The group key capture whose prose words a rate divides by, and its
+    /// offset.
+    pub(super) per: Option<(String, usize)>,
     pub(super) out: Option<String>,
-    pub(super) filter: Option<(Comparison, Operand)>,
+    pub(super) filter: Option<(Comparison, Expr)>,
     pub(super) pos: usize,
 }
 
@@ -162,8 +211,23 @@ impl Reader<'_> {
                 )
                 .with_hint(suggest(&op_token.text, &Op::NAMES))
             })?;
+        if op == Op::Let {
+            return self.binding(op_token.pos);
+        }
         let key = self.aggregate_key(&op)?;
         let input = self.aggregate_input(&op, key.as_deref())?;
+        let per = if op == Op::Rate {
+            let per = self.next();
+            if per.kind != Kind::Capture {
+                return Err(unexpected(
+                    &per,
+                    "the @capture of the group key whose prose words the rate divides by, as in (rate @s @f @r)",
+                ));
+            }
+            Some((per.text, per.pos))
+        } else {
+            None
+        };
         if let Op::Join {
             template,
             separator,
@@ -190,6 +254,7 @@ impl Reader<'_> {
             op,
             key,
             input,
+            per,
             out,
             filter,
             pos: op_token.pos,
@@ -202,7 +267,11 @@ impl Reader<'_> {
         }
         let token = self.next();
         let (name, keys) = (op.name(), op.keys());
-        if keys.contains(&token.text.as_str()) {
+        let defined = self.keys.contains_key(&token.text) && keys.contains(&"prosewords");
+        if defined {
+            self.read_key(&token.text);
+        }
+        if defined || keys.contains(&token.text.as_str()) {
             return Ok(Some(token.text));
         }
         let hint = if keys.is_empty() {
@@ -217,18 +286,84 @@ impl Reader<'_> {
         .with_hint(hint))
     }
 
+    /// Reads `@z expr filter?)` of `(let …)`.
+    fn binding(&mut self, pos: usize) -> Result<Aggregate, ReadError> {
+        let out = self.next();
+        if out.kind != Kind::Capture {
+            return Err(unexpected(
+                &out,
+                "the @capture the value goes to, as in (let @r (/ @n @w))",
+            ));
+        }
+        self.value(&out)?;
+        self.numbers.insert(out.text.clone());
+        self.outputs = true;
+        let expr = self.expr("let");
+        self.outputs = false;
+        let expr = expr?;
+        let filter = self.aggregate_filter(&Op::Let)?;
+        let close = self.next();
+        if close.kind != Kind::Close {
+            return Err(unexpected(&close, ") closing (let"));
+        }
+        Ok(Aggregate {
+            op: Op::Let,
+            key: None,
+            input: Input::Expr(expr),
+            per: None,
+            out: Some(out.text),
+            filter,
+            pos,
+        })
+    }
+
+    /// Reads a pattern an aggregate matches below the group's node; it
+    /// captures nothing.
+    fn aggregate_pattern(&mut self, op: &Op, key: Option<&str>) -> Result<Input, ReadError> {
+        let name = op.name();
+        let pos = self.peek().pos;
+        if matches!(op, Op::Join { .. } | Op::Let) {
+            return Err(
+                ReadError::syntax(pos, format!("({name} ...) reads no pattern"))
+                    .with_hint(format!("e.g. ({name} @c @n)")),
+            );
+        }
+        if let Some(example) = op.keys().first().filter(|_| key.is_none()) {
+            return Err(
+                ReadError::syntax(pos, format!("({name} (pattern) ...) needs a :key"))
+                    .with_hint(format!("e.g. ({name} :{example} (sentence) @n)")),
+            );
+        }
+        let captures = self.captures.len();
+        let pattern = self.uncaptured("")?;
+        if let Some(capture) = self.captures.get(captures..).and_then(<[String]>::first) {
+            return Err(ReadError::syntax(
+                pattern.pos,
+                format!(
+                    "a pattern ({name} ...) reads captures nothing, yet it captures @{capture}"
+                ),
+            )
+            .with_hint(
+                "drop the capture; the aggregate counts or measures the pattern's matches",
+            ));
+        }
+        Ok(Input::Pattern(Box::new(pattern)))
+    }
+
     fn aggregate_input(&mut self, op: &Op, key: Option<&str>) -> Result<Input, ReadError> {
+        if matches!(self.peek().kind, Kind::Open | Kind::OpenAlt) {
+            return self.aggregate_pattern(op, key);
+        }
         let operand = self.next();
         let name = op.name();
         match operand.kind {
             Kind::Capture => {
                 let c = &operand.text;
                 match op.keys().first() {
-                    Some(example) if key.is_none() => Err(ReadError::syntax(
-                        operand.pos,
-                        format!("({name} @{c}) needs a :key"),
-                    )
-                    .with_hint(format!("e.g. ({name} :{example} @{c} @n)"))),
+                    Some(example) if key.is_none() && !self.values.contains(c) => Err(
+                        ReadError::syntax(operand.pos, format!("({name} @{c}) needs a :key"))
+                            .with_hint(format!("e.g. ({name} :{example} @{c} @n)")),
+                    ),
                     _ => Ok(Input::Capture(operand.text, false)),
                 }
             }
@@ -240,6 +375,16 @@ impl Reader<'_> {
                         format!("(sum ...) takes a @capture, not ?{v}"),
                     )
                     .with_hint("equal values of distinct nodes would collapse; sum a key over a capture, as in (sum :words @p @n)"));
+                }
+                if matches!(op, Op::Rate | Op::Cv) {
+                    return Err(ReadError::syntax(
+                        operand.pos,
+                        format!("({name} ...) reads nodes of a @capture, not ?{v}"),
+                    )
+                    .with_hint(match op {
+                        Op::Rate => "e.g. (rate @s @f @r)",
+                        _ => "e.g. (cv :prosewords @s @v)",
+                    }));
                 }
                 if let Some(key) = key {
                     return Err(ReadError::syntax(
@@ -282,7 +427,7 @@ impl Reader<'_> {
         }
     }
 
-    fn aggregate_filter(&mut self, op: &Op) -> Result<Option<(Comparison, Operand)>, ReadError> {
+    fn aggregate_filter(&mut self, op: &Op) -> Result<Option<(Comparison, Expr)>, ReadError> {
         if self.peek().kind != Kind::Open {
             return Ok(None);
         }
@@ -308,7 +453,10 @@ impl Reader<'_> {
             .with_hint(format!("e.g. ({} @c @n (>= 3))", op.name()))
         })?;
         let symbol = symbol.to_owned();
-        let limit = self.operand(&symbol)?;
+        self.outputs = true;
+        let limit = self.expr(&symbol);
+        self.outputs = false;
+        let limit = limit?;
         let close = self.next();
         if close.kind != Kind::Close {
             return Err(unexpected(&close, &format!(") closing ({symbol}")));
@@ -318,6 +466,29 @@ impl Reader<'_> {
 }
 
 impl Group {
+    /// Whether an aggregate reads what only prose trees hold.
+    pub(super) fn reads_prose(&self, prose_key: impl Fn(&str) -> bool) -> bool {
+        self.aggregates
+            .iter()
+            .any(|a| a.op == Op::Rate || a.key.as_deref().is_some_and(&prose_key))
+    }
+
+    /// The patterns aggregates match below the group's node.
+    pub(super) fn patterns(&self) -> impl Iterator<Item = &Pattern> {
+        self.aggregates.iter().filter_map(|a| match &a.input {
+            Input::Pattern(pattern) => Some(pattern.as_ref()),
+            _ => None,
+        })
+    }
+
+    /// The node capture an aggregate's pattern matches below.
+    pub(super) fn root(&self) -> Option<&str> {
+        self.keys.iter().find_map(|k| match &k.input {
+            Input::Capture(name, false) => Some(name.as_str()),
+            _ => None,
+        })
+    }
+
     /// How often each variable is used by keys and aggregates.
     pub(super) fn uses(&self) -> BTreeMap<String, usize> {
         let mut uses = BTreeMap::new();
@@ -329,7 +500,73 @@ impl Group {
         for var in inputs.filter_map(Input::var) {
             *uses.entry(var.to_owned()).or_default() += 1;
         }
+        let filtered = self
+            .aggregates
+            .iter()
+            .filter_map(|a| a.filter.as_ref())
+            .flat_map(|(_, limit)| limit.vars())
+            .chain(self.aggregates.iter().flat_map(|a| match &a.input {
+                Input::Expr(expr) => expr.vars(),
+                _ => Vec::new(),
+            }));
+        for var in filtered {
+            *uses.entry(var.to_owned()).or_default() += 1;
+        }
         uses
+    }
+
+    /// Fails unless aggregate `i` reads a pattern below the group's one
+    /// node key, earlier outputs, and group key variables.
+    fn check_reads(
+        &self,
+        i: usize,
+        key_vars: &BTreeSet<&str>,
+        node_keys: usize,
+    ) -> Result<(), ReadError> {
+        let aggregate = &self.aggregates[i];
+        let op = aggregate.op.name();
+        if let Input::Pattern(pattern) = &aggregate.input {
+            if node_keys != 1 {
+                return Err(ReadError::syntax(
+                    aggregate.pos,
+                    format!("({op} (pattern) ...) matches below the node of the group's key, and the group has {node_keys} node keys"),
+                )
+                .with_hint(format!("key the group on one node capture, as in (group @f ({op} (sentence) @n))")));
+            }
+            local(pattern)?;
+        }
+        let reads = aggregate
+            .filter
+            .iter()
+            .flat_map(|(_, limit)| limit.outputs())
+            .chain(match &aggregate.input {
+                Input::Expr(expr) => expr.outputs(),
+                _ => Vec::new(),
+            });
+        for output in reads {
+            let earlier = self.aggregates[..i]
+                .iter()
+                .any(|a| a.out.as_deref() == Some(output));
+            if !earlier {
+                return Err(ReadError::new(
+                    ReadErrorKind::Unbound,
+                    aggregate.pos,
+                    format!("({op} ...) reads @{output}, which no earlier aggregate outputs"),
+                )
+                .with_hint("read the output of an aggregate or let that comes before it"));
+            }
+        }
+        if let Input::Expr(expr) = &aggregate.input
+            && let Some(var) = expr.vars().into_iter().find(|v| !key_vars.contains(v))
+        {
+            return Err(ReadError::new(
+                ReadErrorKind::Unbound,
+                aggregate.pos,
+                format!("(let ...) reads ?{var}, which is no group key"),
+            )
+            .with_hint(format!("key the group on ?{var}")));
+        }
+        Ok(())
     }
 
     pub(super) fn is_output(&self, name: &str) -> bool {
@@ -353,6 +590,7 @@ impl Group {
         let repeated = repeated_captures(&query.members);
         for key in &mut self.keys {
             match &mut key.input {
+                Input::Pattern(_) | Input::Expr(_) => {}
                 Input::Var(var) => context.bound(var, key.pos, "is a group key")?,
                 Input::Capture(name, value) => {
                     *value = context.captured(name, key.pos, "so it cannot key it")?;
@@ -366,10 +604,48 @@ impl Group {
                 }
             }
         }
+        let key_vars: BTreeSet<&str> = self.keys.iter().filter_map(|k| k.input.var()).collect();
+        let key_captures: BTreeSet<&str> =
+            self.keys.iter().filter_map(|k| k.input.capture()).collect();
+        let node_keys = self
+            .keys
+            .iter()
+            .filter(|k| matches!(k.input, Input::Capture(_, false)))
+            .count();
+        for (i, aggregate) in self.aggregates.iter().enumerate() {
+            let op = aggregate.op.name();
+            self.check_reads(i, &key_vars, node_keys)?;
+            if let Some((per, pos)) = &aggregate.per
+                && !key_captures.contains(per.as_str())
+            {
+                return Err(ReadError::syntax(
+                    *pos,
+                    format!(
+                        "(rate ...) divides by the prose words of @{per}, which is no group key"
+                    ),
+                )
+                .with_hint(format!(
+                    "key the group on @{per}, as in (group @{per} (rate @s @{per} @r))"
+                )));
+            }
+            if let Some((_, limit)) = &aggregate.filter
+                && let Some(var) = limit.vars().into_iter().find(|v| !key_vars.contains(v))
+            {
+                return Err(ReadError::new(
+                    ReadErrorKind::Unbound,
+                    aggregate.pos,
+                    format!("the filter of ({op} ...) reads ?{var}, which is no group key"),
+                )
+                .with_hint(format!(
+                    "key the group on ?{var}, or filter with a number or $param"
+                )));
+            }
+        }
         for aggregate in &mut self.aggregates {
             let op = aggregate.op.name();
-            let keyed = aggregate.op == Op::Sum || aggregate.key.is_some();
+            let keyed = aggregate.op == Op::Rate || aggregate.key.is_some();
             match &mut aggregate.input {
+                Input::Pattern(_) | Input::Expr(_) => {}
                 Input::Var(var) => context.bound(var, aggregate.pos, "is aggregated")?,
                 Input::Capture(name, value) => {
                     let reads = format!("so ({op} ...) cannot read it");
@@ -484,10 +760,7 @@ impl Context<'_> {
                     .map(|(var, pos)| (var.as_str(), *pos)),
             );
         let read = |name: String, pos: usize| {
-            let item = match input {
-                Input::Var(var) => format!("?{var}"),
-                Input::Capture(name, _) => format!("@{name}"),
-            };
+            let item = input.label();
             ReadError::new(
                 ReadErrorKind::Unbound,
                 pos,
@@ -508,6 +781,40 @@ impl Context<'_> {
             }
         }
         Ok(())
+    }
+}
+
+/// Fails unless the pattern an aggregate reads binds every variable it
+/// compares, since nothing outside it binds them.
+fn local(pattern: &Pattern) -> Result<(), ReadError> {
+    fn walk<'p>(
+        pattern: &'p Pattern,
+        bound: &mut BTreeSet<&'p str>,
+        compared: &mut Vec<(&'p str, usize)>,
+    ) {
+        for attr in &pattern.attrs {
+            bound.extend(attr.bindings());
+            if !matches!(attr.check, Check::Bind(_)) {
+                compared.extend(attr.vars().into_iter().map(|v| (v, attr.pos)));
+            }
+        }
+        for child in children(pattern) {
+            walk(child, bound, compared);
+        }
+        for not in &pattern.nots {
+            walk(not.target(), bound, compared);
+        }
+    }
+    let (mut bound, mut compared) = (BTreeSet::new(), Vec::new());
+    walk(pattern, &mut bound, &mut compared);
+    match compared.into_iter().find(|(var, _)| !bound.contains(var)) {
+        Some((var, pos)) => Err(ReadError::new(
+            ReadErrorKind::Unbound,
+            pos,
+            format!("?{var} is compared in an aggregate's pattern, which does not bind it"),
+        )
+        .with_hint("an aggregate's pattern binds its own variables; bind it in the pattern")),
+        None => Ok(()),
     }
 }
 

@@ -1,0 +1,332 @@
+metadata:
+  issue_type: Feature
+  created: 2026-12-10
+  questions_used: 3
+  questions_limit: 5
+  depth: guided
+  approach: "Prose as an opt-in tree (sentence, emphasis, strong, :prose) with rate, cv, word and per-match bindings in sq; the rules as default-off std modules std/prose and std/prose-semantic"
+  source: scope
+
+ambiguity_scan:
+  scope:
+    status: clear
+    gaps: []
+  behavior:
+    status: clear
+    gaps: []
+  data_model:
+    status: clear
+    gaps: []
+  constraints:
+    status: partial
+    gaps: ["no timing budget for the second parse of a prose run (A006)"]
+  edge_cases:
+    status: partial
+    gaps: ["calibrated density defaults are starting values until measured on the guide (A009)", "sentencex on masked Markdown is probed on 30 paragraphs, not on a corpus (A001)"]
+  integration:
+    status: clear
+    gaps: []
+  terminology:
+    status: clear
+    gaps: []
+  conventions:
+    status: clear
+    gaps: []
+
+clarification_sessions:
+  - id: S001
+    timestamp: 2026-11-13T00:00:00Z
+    questions:
+      - id: Q001
+        question: "Which approach?"
+        answer: "Core primitives plus rule modules (answered for the henia draft this scope ports)"
+        area: scope
+        doc_updates:
+          - file: scope.md
+            section: Decisions
+            action: "AD-1"
+      - id: Q002
+        question: "Include embedding rules?"
+        answer: "Include, off by default"
+        area: behavior
+        doc_updates:
+          - file: scope.md
+            section: Decisions
+            action: "AD-9, FR-22"
+      - id: Q003
+        question: "Which lint targets to add?"
+        answer: "Stdin; plain directories already lint in satz"
+        area: integration
+        doc_updates:
+          - file: scope.md
+            section: Decisions
+            action: "AD-17"
+  - id: S002
+    timestamp: 2026-12-10T00:00:00Z
+    questions:
+      - id: Q004
+        question: "Which sentence splitter should satz use for the new sentence nodes?"
+        answer: "sentencex, feature-gated"
+        area: integration
+        doc_updates:
+          - file: scope.md
+            section: Decisions
+            action: "AD-2"
+          - file: design.md
+            section: Sentence splitting options
+            action: "added"
+      - id: Q005
+        question: "Where should the slop rules live?"
+        answer: "satz std with an empty baseline for now; package management based on phora later"
+        area: integration
+        doc_updates:
+          - file: scope.md
+            section: Decisions
+            action: "AD-7"
+          - file: scope.md
+            section: Non-Goals
+            action: "lint packages left to a later scope"
+      - id: Q006
+        question: "How should this scope be ordered against sq-transform?"
+        answer: "After sq-transform"
+        area: constraints
+        doc_updates:
+          - file: scope.md
+            section: Constraints
+            action: "builds on sq-transform's API contract"
+          - file: tasks.yaml
+            section: ASL-001
+            action: "depends on sq-transform/SQT-010"
+  - id: S004
+    timestamp: 2026-12-10T16:45:00Z
+    questions:
+      - id: Q009
+        question: "Bold spans two sentences: which wins, the span or the sentences?"
+        answer: "Research, then adopt the recommendation: the span attaches to the lowest node that contains it whole"
+        area: data_model
+        doc_updates:
+          - file: scope.md
+            section: Decisions
+            action: "AD-4, AD-21, FR-1, AC-29"
+          - file: design.md
+            section: Sentence-crossing spans
+            action: "added"
+      - id: Q010
+        question: "A variable matched in two nodes: where does a finding point?"
+        answer: "Research, then adopt the recommendation: at a value capture's match range; :focus unchanged"
+        area: data_model
+        doc_updates:
+          - file: scope.md
+            section: Decisions
+            action: "AD-20, AD-23, FR-10, TR-5, AC-9, AC-11, AC-32, API Row::spans"
+          - file: design.md
+            section: Match ranges, Ranges on variables
+            action: "rewritten, added"
+  - id: S003
+    timestamp: 2026-12-10T12:30:00Z
+    questions:
+      - id: Q007
+        question: "Do paragraphs inside container directives get sentences and count toward :prosewords?"
+        answer: "Yes: every paragraph does; only a directive's own name and attributes count nothing (reviewer question, answered from the design)"
+        area: data_model
+        doc_updates:
+          - file: scope.md
+            section: Requirements
+            action: "FR-1, Data Model :prosewords, AC-5"
+      - id: Q008
+        question: "Does the Testing convention or design.md govern examples for std/prose-semantic?"
+        answer: "Rules that run without the semantic model carry Markdown examples; semantic rules are tested in the library (reviewer question, answered from the design)"
+        area: conventions
+        doc_updates:
+          - file: scope.md
+            section: Conventions
+            action: "Testing axis"
+
+assumptions:
+  - id: A001
+    area: integration
+    question: "Does sentencex 0.1.38 return byte offsets and split masked Markdown correctly?"
+    assumed: "Yes, with two rules the review found: a masked span keeps the case of its first visible letter, since sentencex splits after an ellipsis only before an uppercase start, and emphasis delimiters are masked as spaces, since it places a boundary between a period and a closing `**`; 30 probe paragraphs split as expected under both rules"
+    load_bearing: true
+    status: confirmed
+    source: scope-review
+  - id: A002
+    area: behavior
+    question: "Where do density defaults come from when the guide gives no human baseline?"
+    assumed: "Calibrated so the guide's revised text passes clean"
+    load_bearing: true
+    status: confirmed
+    source: scope
+  - id: A003
+    area: behavior
+    question: "May a regexp with named groups bind once per match in every query, not only in prose rules?"
+    assumed: "Yes: no std rule, parity case, CLI test or henia std rule uses a named group; a project rule with an unanchored named group gains a row per further match, noted as a behavior change in the release"
+    load_bearing: true
+    status: confirmed
+    source: scope
+  - id: A004
+    area: integration
+    question: "Does sq-transform land with the API contract its scope states?"
+    assumed: "Yes: Origin holds Arc<Source>, Frontend::parse takes it, join and grouped edits exist; ASL-001 starts after SQT-010"
+    load_bearing: true
+    status: confirmed
+    source: scope
+  - id: A005
+    area: edge_cases
+    question: "Which quotes exempt a span from :prose?"
+    assumed: "Straight and curly double quotes only"
+    load_bearing: false
+    status: assumed
+    source: scope
+  - id: A006
+    area: constraints
+    question: "What performance budget applies?"
+    assumed: "None is measured: a run without prose rules parses once, as today (INV-1, AC-18); a run with them parses each file twice"
+    load_bearing: false
+    status: assumed
+    source: scope
+  - id: A007
+    area: behavior
+    question: "Is the overrep default ratio of 10 right for non-fiction?"
+    assumed: "Yes as a start; the paper's 1,000x outliers are fiction, and the guide's style words run at 2-150x"
+    load_bearing: false
+    status: assumed
+    source: scope
+  - id: A008
+    area: scope
+    question: "Where do the rules and the baseline data live?"
+    assumed: "std modules in the crate, overrep with an empty baseline; a phora-based package layer follows later"
+    load_bearing: true
+    status: confirmed
+    source: scope
+  - id: A009
+    area: edge_cases
+    question: "Are the catalogue's calibrated defaults final?"
+    assumed: "Each calibrated max keeps the henia draft's estimate: measured under sentencex, 2x the guide's rate would flag human design docs for caveat-marker and repeated-opener (implementation_notes); sentence-rhythm's min is sourced and stays 0.45, below the guide's cv of 0.63"
+    load_bearing: false
+    status: revised
+    source: scope-review
+  - id: A010
+    area: edge_cases
+    question: "What does a non-numeric value in an aggregate filter expression do?"
+    assumed: "It drops the group, as a non-number fails an attribute comparison"
+    load_bearing: false
+    status: assumed
+    source: scope
+  - id: A011
+    area: integration
+    question: "Do the new std rule ids collide with henia's?"
+    assumed: "No: henia's std ids (invalid-slot, unused-slot, unprovided-slot, unknown-slot, missing-section, broken-link, missing-reference, metadata, stale-review, invalid-markup, duplicate-skill, large-skill, large-head) share none with the catalogue"
+    load_bearing: false
+    status: confirmed
+    source: scope
+  - id: A012
+    area: data_model
+    question: "Which wins when an emphasis or strong span crosses a sentence boundary: the span or the sentences?"
+    assumed: "A span that crosses a sentence boundary attaches to the paragraph, after its sentences; every other inline node to its sentence; sentences never merge (AD-21). Chosen after research into merge (textlint), overhang, fragmentation (TEI part, CSS box fragments) and marks (ProseMirror)"
+    load_bearing: true
+    status: confirmed
+    source: clarify
+  - id: A013
+    area: data_model
+    question: "Which Markdown transformations does :prose apply?"
+    assumed: "Those of rendering inline text: entities and backslash escapes decoded, a soft break as one space; each segment maps to a source range with both ends (AD-22)"
+    load_bearing: true
+    status: confirmed
+    source: scope-review
+  - id: A014
+    area: data_model
+    question: "Which occurrence owns :focus after variables unify across nodes?"
+    assumed: "Locations come from captures: a value capture after a regexp or word on :prose holds its match's range and :at and :related locate there; :focus keeps today's search (AD-23). Chosen after research into Semgrep focus-metavariable, ast-grep labels and tree-sitter captures"
+    load_bearing: true
+    status: confirmed
+    source: clarify
+  - id: A015
+    area: behavior
+    question: "How does animate-inanimate see every subject and verb pair?"
+    assumed: "Its subjects and verbs are alternations in one regexp, so a pair that is no hit consumes nothing; the rule has no data table (AD-25)"
+    load_bearing: false
+    status: assumed
+    source: scope-review
+  - id: A016
+    area: behavior
+    question: "Does overrep compare like with like?"
+    assumed: "It compares the rate of sentences holding the word with a word-frequency baseline; the sentence rate never exceeds the word's frequency in the file, so the rule errs toward silence"
+    load_bearing: false
+    status: assumed
+    source: scope-review
+  - id: A017
+    area: edge_cases
+    question: "How do the Appendix L exclusion tables treat case?"
+    assumed: "They hold lowercase words and compare exactly; an excluded word written in capitals reports, as does a proper noun after the negation"
+    load_bearing: false
+    status: assumed
+    source: scope-review
+
+design_context:
+  design_opted_in: true
+  sections: [design, data_model, api_contract]
+  alternatives_described: yes
+
+guide_hits:
+  rather-than: [98, 132, 244]
+  postposed-negation: [222, 292]
+  additive-antithesis: [297]
+
+review_config:
+  reasoning_effort: high
+  reviewers: [peer-sol6.2, opus, peer-luna6]
+
+review_findings:
+  round: 1
+  reports: .tropos/peer/scope-antislop-lint/20261210T105843Z-935da1/review/
+  admitted:
+    - {id: H1, found_by: [peer-gpt6.2-sol, claude-opus], issue: "examples and satz lint test evaluate prose rules over a tree without sentences", fix: "FR-14, TR-6, AD-6, ASL-006"}
+    - {id: H2, found_by: [peer-gpt6.2-sol, claude-opus], issue: "a variable's range has no node identity after unification, and (word ?w) binds nothing", fix: "AD-23, FR-10, TR-5, AC-32, ASL-007"}
+    - {id: H3, found_by: [peer-gpt6.2-sol], issue: "Appendix L exclusions leak on aren't, cannot and upper-case words", fix: "TR-9, design Appendix L port, AC-24, A017"}
+    - {id: H4, found_by: [peer-gpt6.2-sol, claude-opus], issue: "2x calibration applied to sentence-rhythm's min makes the guide report", fix: "AD-11, design Rule catalogue, A009"}
+    - {id: H5, found_by: [peer-gpt6.2-sol], issue: "ASL-001 adds variants and fields whose exhaustive matches and literals lie outside its files", fix: "ASL-001 content and files"}
+    - {id: H6, found_by: [peer-gpt6.2-sol], issue: "a regexp group used only by :focus fails the unused-variable check", fix: "FR-10, ASL-007"}
+    - {id: H7, found_by: [peer-gpt6.2-sol], issue: "the row key folds two matches that bind equal values in one node", fix: "AD-14, FR-9, AC-26, ASL-007"}
+    - {id: H8, found_by: [peer-gpt6.2-sol], issue: "exemplar-echo captures only a score and recap-echo names no prose key", fix: "FR-22, design Semantic rules, ASL-017"}
+    - {id: H9, found_by: [peer-gpt6.2-sol], issue: "rate does not select the prose tree and has no denominator for a multi-node key", fix: "FR-5, FR-17, TR-4, AC-34, ASL-009"}
+    - {id: H10, found_by: [peer-gpt6.2-sol, claude-opus], issue: "a bold span around a sentence end merges sentences; sentencex splits before a closing **", fix: "AD-2, AD-21, design Sentence splitting, AC-3, AC-29, A012"}
+    - {id: H11, found_by: [peer-gpt6.2-sol], issue: "a start-only segment map cannot place a decoded entity", fix: "AD-22, TR-2, AC-31, A013"}
+    - {id: H12, found_by: [peer-gpt6.2-sol], issue: "a lowercase mask after an ellipsis removes the sentence boundary", fix: "AD-2, design Sentence splitting, AC-30, A001"}
+    - {id: M1, found_by: [peer-gpt6.2-sol], issue: "a --stdin-path equal to a disk input deduplicates one of two findings", fix: "FR-16, AC-17, ASL-013"}
+    - {id: M2, found_by: [peer-gpt6.2-sol, claude-opus], issue: "AC-1 and AC-3 read columns query output lacks; pinned example totals and grouped :related change", fix: "AC-1, AC-3, AC-18, INV-1"}
+    - {id: M3, found_by: [peer-gpt6.2-sol], issue: "the tricolon regexp matches inside a four-item list", fix: "design Rule catalogue, AC-36"}
+    - {id: M4, found_by: [claude-opus], issue: "pattern 2's Passes example is matched by pattern 3", fix: "design Appendix L port probes, FR-18, FR-20"}
+    - {id: M5, found_by: [claude-opus, peer-gpt6.2-sol], issue: "animate-inanimate skips every second word pair; with a verb table, `data model tells` still skipped `model tells`", fix: "AD-25 with subjects and verbs in one regexp, AC-35, A015; verified against the regex crate"}
+    - {id: M6, found_by: [claude-opus], issue: "overrep compares a sentence rate with a word-frequency baseline", fix: "AD-13, design Over-representation, A016"}
+    - {id: M7, found_by: [claude-opus], issue: "a prose rule can read typed values and targets keyed by plain-tree ids", fix: "AD-24, TR-6, TR-7, AC-20, AC-33"}
+    - {id: M8, found_by: [claude-opus], issue: "clause deduplication needs identical messages", fix: "AD-20, ASL-015"}
+  residual: []
+
+review_gate:
+  status: passed
+  reviewers: [peer-gpt6.2-sol, claude-opus, peer-gpt6-luna]
+  reviewed_at: 2026-12-10T16:50:00Z
+  blocking_resolved: 14
+  deferred_nits:
+    - "M6: overrep compares the rate of sentences holding a word with a word-frequency baseline, so a word repeated within sentences is under-counted (12 uses in 3 sentences of a 400-word file read 7.5, not 30); stated in design.md Over-representation and A016. Counting occurrences needs a per-occurrence word binding and an aggregate over ranges."
+  rounds:
+    - initial: ".tropos/peer/scope-antislop-lint/20261210T105843Z-935da1/review/ (20 findings admitted, 12 high and 8 medium)"
+    - rereview: ".tropos/peer/scope-antislop-lint/20261210T111924Z-d7f2f4/rereview/ (18 of 20 resolved; M5 and M6 surviving, both medium; M5 fixed afterwards and checked against the regex crate)"
+    - decision-check: ".tropos/peer/scope-antislop-lint/20261210T153921Z-4802ab/decision-check/ (owner decisions A012 and A014 folded in; 6 findings, 2 high and 4 medium)"
+    - rereview: ".tropos/peer/scope-antislop-lint/20261210T154414Z-662f2c/decision-rereview/ (6 of 6 resolved)"
+
+implementation_notes:
+  - "TR-10 narrowed: Prose, Node::prose and the matcher's prose keys exist in every build; sentence splitting (with_prose) and the prose std modules are gated, so a build without the feature neither splits nor offers rules it cannot run."
+  - "repeated-opener leaves articles out (opener-stops table): with them, satz's own docs/query.md reported 4.16 per 1,000 words on sentences opening A … A … and The … The …."
+  - "AC-2's sentences.md fixture is the table of cases in markdown/prose_tests.rs."
+  - "Calibration measured (ASL-018), prose words 5,294 on the guide: bullet-density 15.87, tricolon 2.08, caveat-marker 0.38, repeated-opener 0.38, sentence-rhythm cv 0.63; concessive-pivot, inline-bold, em-dash, animate-inanimate and numeric-hyphen 0. Human design docs (aho-corasick DESIGN.md, jiff DESIGN.md, redb docs/design.md): caveat-marker 2.61-5.18, repeated-opener 1.15-2.18 after the article fix, bullet-density 3.27-24.39, concessive-pivot 0.20-1.53, sentence-rhythm cv 0.49-0.64, rather-than 0.39-1.09. AD-11's 2x-guide rule would set caveat-marker and repeated-opener to 0.8, which every human doc exceeds; the catalogue defaults stay until the owner decides."
+  - "rather-than counts \"instead of\" too (the catalogue's match, and two of the guide's three recorded hits), while its 0.134 baseline measured \"rather than\" alone."
+
+  - "Owner decisions after the prose-baseline calibration (2026-12-11): rules split by justification; corrective-antithesis and additive-antithesis become density rules counting paragraphs, related at their paragraphs since a value capture cannot repeat across alternatives; repeated-opener and animate-inanimate are dropped; std/typeset holds Chicago conventions, with bold-lead-in, inline-bold and numeric-hyphen moved there as bold-run-in-head, bold-emphasis and range-hyphen. The density thresholds and the 60-word overrep baseline come from the prose-baseline calibration (p99 per doc source, loosest source, from --values rates; 1.1-4.7% of each source flagged); on HAP-E the antithesis density rules separate human from LLM text barely (AUC 0.50 and 0.58)."
+  - "range-hyphen and spaced-em-dash locate at their match, which may start one character early: the regexp consumes the character before a range to tell a range from a version or date, as the regex crate has no lookbehind."
+
+notes: |
+  Ported from henia's draft scopes/draft/antislop-lint (2026-11-13), whose review gate failed with six blocking items. Three were henia-specific and have no counterpart here (global-layer-self-collision, package-module-naming, ac9-contradicts-inv2). The other three are resolved in this scope: related locations per hit (FR-11, ASL-012), finding deduplication (AD-20), and pattern 3 binding a word prefix (TR-9, design.md Appendix L port).
+  Research basis on satz v0.2.0: no sentence, emphasis or strong node (builder.rs flattens emphasis); aggregates are count, sum, min and max with number or param filters; a named-group regexp binds from its first match; :focus searches the node text case-insensitively; module params are flat; :related yields one node; lint reads no stdin; no default-off modules.
+  Spikes: sentencex 0.1.38 against unicode-segmentation on ten paragraphs (10 against 7 correct); masked and lowercase-start paragraphs; emphasis delimiters as spaces and case-preserving masks around an ellipsis; the five revised Appendix L patterns, the tricolon and the animate-inanimate regexps against their probes under the regex crate.

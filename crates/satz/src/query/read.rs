@@ -8,6 +8,7 @@ use super::EditForm;
 use super::define::{Define, Defines};
 use super::group::Group;
 use super::lex::{Kind, Place, Token, lex};
+use super::metric::Metric;
 use super::pattern::{
     Attr, Chain, Check, Comparison, Expr, Link, Measure, Negation, Op, Operand, Pattern, Quant,
     Relate, Relation, RelationKind, Similarity, Submatch, Test,
@@ -46,6 +47,12 @@ pub(crate) struct Reader<'s> {
     /// Whether the query is a recursive define's clause, whose parameters
     /// print.
     pub(super) clause: bool,
+    /// Whether expressions may read `@outputs`, as in a group.
+    pub(super) outputs: bool,
+    /// The keys defines bind to measures.
+    pub(super) keys: BTreeMap<String, Metric>,
+    /// The defined keys the query being read reads.
+    pub(super) read_keys: BTreeMap<String, Metric>,
 }
 
 /// Whether `token` opens a form that is not a pattern: `not` or a relation.
@@ -79,6 +86,9 @@ impl<'s> Reader<'s> {
             next_id: 0,
             predicates: BTreeMap::new(),
             clause: false,
+            outputs: false,
+            keys: BTreeMap::new(),
+            read_keys: BTreeMap::new(),
         }
     }
 
@@ -107,6 +117,7 @@ impl<'s> Reader<'s> {
         self.captures.clear();
         self.values.clear();
         self.numbers.clear();
+        self.read_keys.clear();
         self.semantic = false;
         let start = self.peek().pos;
         let mut members = Vec::new();
@@ -175,6 +186,7 @@ impl<'s> Reader<'s> {
             captures.push(String::new());
         }
         self.check_edits(&edits, &captures)?;
+        self.read_sorted_keys();
         let mut query = Query {
             source: String::new(),
             members,
@@ -189,6 +201,7 @@ impl<'s> Reader<'s> {
             printed: self.printed.clone(),
             computed: std::mem::take(&mut self.computed),
             unit: self.schema.unit().cloned(),
+            keys: std::mem::take(&mut self.read_keys),
             edits,
             predicates: if self.clause {
                 Vec::new()
@@ -198,6 +211,18 @@ impl<'s> Reader<'s> {
         };
         query.check()?;
         Ok(query)
+    }
+
+    /// Notes the defined keys the sort keys read.
+    fn read_sorted_keys(&mut self) {
+        let sorted: Vec<String> = self
+            .sorts
+            .iter()
+            .filter_map(|sort| sort.key().map(str::to_owned))
+            .collect();
+        for key in sorted {
+            self.read_key(&key);
+        }
     }
 
     /// Reads the `(group …)` or edit form whose head is `head` into `group`
@@ -438,6 +463,17 @@ impl<'s> Reader<'s> {
     }
 
     fn pattern(&mut self, quants: &str) -> Result<Pattern, ReadError> {
+        let mut pattern = self.uncaptured(quants)?;
+        let capture = self.peek().clone();
+        if capture.kind == Kind::Capture {
+            self.next();
+            self.name(&mut pattern, &capture)?;
+        }
+        Ok(pattern)
+    }
+
+    /// A pattern without the capture that may follow it.
+    pub(super) fn uncaptured(&mut self, quants: &str) -> Result<Pattern, ReadError> {
         let open = self.next();
         let mut pattern = Pattern::new(self.next_id, open.pos);
         self.next_id += 1;
@@ -523,11 +559,6 @@ impl<'s> Reader<'s> {
             }
             self.next();
             pattern.quant = Quant::from_symbol(&quant.text);
-        }
-        let capture = self.peek().clone();
-        if capture.kind == Kind::Capture {
-            self.next();
-            self.name(&mut pattern, &capture)?;
         }
         Ok(pattern)
     }
@@ -742,7 +773,13 @@ impl<'s> Reader<'s> {
 
     fn attr(&mut self, kind: &str) -> Result<Attr, ReadError> {
         let key = self.next();
-        if !self.schema.has_key(kind, &key.text) {
+        let defined = self
+            .keys
+            .get(&key.text)
+            .is_some_and(|measure| self.schema.has_key(kind, measure.base()));
+        if defined {
+            self.read_key(&key.text);
+        } else if !self.schema.has_key(kind, &key.text) {
             let known: Vec<&str> = self
                 .schema
                 .types
@@ -764,11 +801,24 @@ impl<'s> Reader<'s> {
             )));
         }
         let value = self.next();
-        if value.kind == Kind::Open {
-            self.form(key)
+        let attr = if value.kind == Kind::Open {
+            self.form(key)?
         } else {
-            self.valued(key, value, false, None)
+            self.valued(key, value, false, None)?
+        };
+        if kind != "sentence"
+            && let Check::Constrain {
+                relate: Relate::Gap(_),
+                ..
+            } = attr.check
+        {
+            return Err(ReadError::syntax(
+                attr.pos,
+                format!("(gap ...) counts sentences back, so it reads a sentence, not a {kind}"),
+            )
+            .with_hint("e.g. (sentence :prose (gap ?w @d))"));
         }
+        Ok(attr)
     }
 
     /// Reads the `(form …)` value of the attribute `key`.
@@ -808,10 +858,43 @@ impl<'s> Reader<'s> {
                 let similarity = self.similarity(name, &value)?;
                 (value, false, Some(Relate::Similarity(similarity)))
             }
+            "word" => {
+                if key.text != "prose" {
+                    return Err(ReadError::syntax(
+                        form.pos,
+                        format!("(word ...) matches words of :prose, not :{}", key.text),
+                    )
+                    .with_hint("e.g. (sentence :prose (word \"delve\"))"));
+                }
+                let value = self.next();
+                if matches!(value.kind, Kind::String | Kind::Symbol) {
+                    let close = self.next();
+                    if close.kind != Kind::Close {
+                        return Err(unexpected(&close, ") closing (word"));
+                    }
+                    let test = Test::Word(value.text);
+                    return Ok(attr(
+                        key.text,
+                        0,
+                        Check::Test {
+                            test,
+                            negate: false,
+                        },
+                    ));
+                }
+                if value.kind != Kind::Var {
+                    return Err(unexpected(
+                        &value,
+                        "a string or ?variable, as in (word \"delve\") or (word ?w)",
+                    ));
+                }
+                (value, false, Some(Relate::Word))
+            }
+            "gap" => return self.gap(key, &form),
             _ => {
                 return Err(unexpected(
                     &form,
-                    "not, after, before, contains, covers, near, overlap, similar, older, a comparison or arithmetic, as in (not ?x), (near ?t 0.7), (> 500) or (+ ?l 1)",
+                    "not, after, before, contains, covers, word, gap, near, overlap, similar, older, a comparison or arithmetic, as in (not ?x), (near ?t 0.7), (> 500) or (+ ?l 1)",
                 ));
             }
         };
@@ -820,6 +903,34 @@ impl<'s> Reader<'s> {
             return Err(unexpected(&close, &format!(") closing ({name}")));
         }
         self.valued(key, value, negate, relate)
+    }
+
+    /// Reads `?w @d)` of `:prose (gap ?w @d)` after its `form`.
+    fn gap(&mut self, key: Token, form: &Token) -> Result<Attr, ReadError> {
+        if key.text != "prose" {
+            return Err(ReadError::syntax(
+                form.pos,
+                format!("(gap ...) reads words of :prose, not :{}", key.text),
+            )
+            .with_hint("e.g. (sentence :prose (gap ?w @d))"));
+        }
+        let value = self.next();
+        if value.kind != Kind::Var {
+            return Err(unexpected(&value, "a ?variable, as in (gap ?w @d)"));
+        }
+        let mut score = None;
+        let next = self.peek().clone();
+        if next.kind == Kind::Capture {
+            self.next();
+            self.value(&next)?;
+            self.numbers.insert(next.text.clone());
+            score = Some((next.text, next.pos));
+        }
+        let close = self.next();
+        if close.kind != Kind::Close {
+            return Err(unexpected(&close, ") closing (gap"));
+        }
+        self.valued(key, value, false, Some(Relate::Gap(score)))
     }
 
     /// Reads `(> n)`, `(>= n)`, `(< n)`, `(<= n)` or `(older days)` after
@@ -853,9 +964,10 @@ impl<'s> Reader<'s> {
 
     /// A number, `$param`, `?variable` or `(+ …)`, `(- …)`, `(* …)` or
     /// `(/ …)` over them, inside `(form …)`.
-    fn expr(&mut self, form: &str) -> Result<Expr, ReadError> {
+    pub(super) fn expr(&mut self, form: &str) -> Result<Expr, ReadError> {
         match self.peek().kind {
             Kind::Var => Ok(Expr::Var(self.next().text)),
+            Kind::Capture if self.outputs => Ok(Expr::Output(self.next().text)),
             Kind::Open => {
                 self.next();
                 let op = self.next();
@@ -938,9 +1050,9 @@ impl<'s> Reader<'s> {
             }
             Kind::Regex => return regexp(key.text, &value, &value.text, negate),
             Kind::String | Kind::Symbol | Kind::Int | Kind::Float => {
-                literal(self.schema.is_numeric(&key.text), &key.text, &value)?
+                literal(self.is_numeric(&key.text), &key.text, &value)?
             }
-            Kind::Range if self.schema.is_numeric(&key.text) => Test::Range(value.lo, value.hi),
+            Kind::Range if self.is_numeric(&key.text) => Test::Range(value.lo, value.hi),
             Kind::Range => {
                 return Err(ReadError::syntax(
                     value.pos,
@@ -955,6 +1067,12 @@ impl<'s> Reader<'s> {
             return regexp(key.text, &value, text, negate);
         }
         Ok(attr(key.text, 0, Check::Test { test, negate }))
+    }
+
+    /// Whether `key` compares as a number: a numeric key of the schema or a
+    /// defined key.
+    fn is_numeric(&self, key: &str) -> bool {
+        self.schema.is_numeric(key) || self.keys.contains_key(key)
     }
 
     /// The number or `$param` operand of `(form …)`.

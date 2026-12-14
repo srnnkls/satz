@@ -49,9 +49,42 @@ impl Plan {
         for id in &settings.disable {
             position(&groups, id)?;
         }
+        let mut disabled = settings.disable.clone();
+        for name in &settings.enable {
+            let known = groups
+                .iter()
+                .any(|g| g.id.as_str() == name || g.module == *name);
+            if !known {
+                let mut names: Vec<&str> = groups.iter().map(|g| g.id.as_str()).collect();
+                names.extend(groups.iter().map(|g| g.module.as_str()));
+                return Err(CompileError::UnknownEnable {
+                    name: name.clone(),
+                    hint: suggest(name, &names),
+                });
+            }
+        }
+        for group in &groups {
+            let enabled = settings.enable.contains(group.id.as_str())
+                || settings.enable.contains(&group.module);
+            if group.default_off && !enabled {
+                disabled.insert(group.id.clone());
+                continue;
+            }
+            let semantic = group
+                .clauses
+                .iter()
+                .any(|clause| clause.rule.query.is_semantic());
+            if group.default_off && semantic && !settings.semantic && !disabled.contains(&group.id)
+            {
+                return Err(CompileError::SemanticDisabled {
+                    rule: group.id.clone(),
+                });
+            }
+        }
         let mut examples = Vec::new();
         for group in &groups {
             group.check_numbers()?;
+            group.check_prose()?;
             examples.extend(group.examples()?);
         }
         let rules = groups.iter().map(Group::meta).collect();
@@ -67,7 +100,7 @@ impl Plan {
             rules,
             examples,
             compiled,
-            disabled: settings.disable.clone(),
+            disabled,
             disable_key: settings.disable_key.clone(),
             semantic: settings.semantic,
         })
@@ -105,7 +138,27 @@ impl Group {
             module: self.module.clone(),
             severity: self.clauses[0].rule.severity,
             meta: self.meta.clone(),
+            prose: self.prose(),
+            default_off: self.default_off,
         }
+    }
+
+    fn prose(&self) -> bool {
+        self.clauses.iter().any(|clause| clause.rule.query.prose())
+    }
+
+    /// Rejects a rule that reads prose and follows a relation.
+    fn check_prose(&self) -> Result<(), CompileError> {
+        let related = self
+            .clauses
+            .iter()
+            .any(|clause| clause.rule.query.has_relations());
+        if self.prose() && related {
+            return Err(CompileError::ProseRelation {
+                rule: self.id.clone(),
+            });
+        }
+        Ok(())
     }
 
     fn configure(&mut self, config: &RuleConfig) -> Result<(), CompileError> {

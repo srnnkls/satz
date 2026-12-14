@@ -233,7 +233,7 @@ pub(super) fn parse(
         .collect();
     let children = convert_all(
         &source,
-        builder::build(&markdown, false).children,
+        builder::build(&markdown, false, false).children,
         0,
         usize::MAX,
     );

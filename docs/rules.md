@@ -1,8 +1,10 @@
 # Std rules
 
-satz embeds four lint modules. Their rules run by default under
-[`satz lint`](lint.md); `[lint.config.<rule>]` in `satz.toml` sets their
-params and data, and `disable` turns them off.
+satz embeds four lint modules whose rules run by default under
+[`satz lint`](lint.md), and three opt-in modules: [`std/prose`](#prose) and `std/prose-semantic`
+on LLM prose patterns, and [`std/typeset`](#typeset) on typesetting
+conventions. `[lint.config.<rule>]` in `satz.toml` sets their params and data,
+`disable` turns rules off and `enable` turns opt-in ones on.
 
 | Module | Rules | Params and data |
 |---|---|---|
@@ -10,8 +12,11 @@ params and data, and `disable` turns them off.
 | `std/duplicates` | `duplicate-content` | `min-words` (12) |
 | `std/similarity` | `similar-content`, `semantic-content`; define `paragraph-at` | `min-words` (12), `similarity` (0), `containment` (0), `threshold` (0) |
 | `std/links` | `outdated-reference` | `outdated` table, empty |
+| `std/prose`, off by default | see [Prose](#prose) | `min-words` (300), a threshold per density rule |
+| `std/prose-semantic`, off by default | `exemplar-echo`, `recap-echo` | `threshold` per rule, `exemplars` table |
+| `std/typeset`, off by default | see [Typeset](#typeset) | `caps-words` table |
 
-Every std rule reports a warning. The modules live in the crate's `std/`
+Every std rule reports a warning. None edits files. The modules live in the crate's `std/`
 directory as ordinary [modules](lint.md#modules), each rule with its Matches
 and Passes examples, which `satz lint test` runs.
 
@@ -150,3 +155,84 @@ EOF
 $ satz lint docs/models.md
 docs/models.md:3:6: warning [outdated-reference] "legacy-model" is marked outdated; use "current-model"
 ```
+
+## Prose
+
+`std/prose` flags the patterns of LLM prose that text alone shows, after
+the field guide on LLM speech tics. It is off by default. Turn it on with
+`--enable std/prose`, with `[lint] enable = ["std/prose"]` or rule by rule,
+by id. Its rules read [prose trees](query.md#prose), so code spans, markup
+and double-quoted text are no instance of a pattern.
+
+Presence rules report each instance, at the sentence or the match:
+
+| Rule | Pattern |
+|---|---|
+| `salience-flag` | a sentence opening "This matters" or "This is important" |
+| `importance-frame` | a heading or sentence framed "Why … matters" |
+| `signpost` | "here's the part", "here's what", "here's why", "the honest answer is" |
+| `recap-marker` | a sentence opening "In short", "In summary", "To sum up" or "TL;DR" |
+| `stock-validator` | "you're absolutely right", "great question" |
+| `cleft-antithesis` | "What matters is not X but Y" |
+| `fragment-antithesis` | a short fragment, then "Not Y." |
+| `countdown` | "No X. No Y. Just Z." |
+
+Density rules judge a file by its rate per 1,000 prose words. They skip
+files shorter than `min-words`. A finding points at the file and lists every
+hit as a related location. Each default is the 99th percentile of the
+rule's rate in pre-2022 human documents (Rust RFCs, Python PEPs, Go design
+documents, Kubernetes KEPs), taking the loosest of the four; together the
+rules flag 1–5% of those documents:
+
+| Rule | Counts | Default |
+|---|---|---|
+| `corrective-antithesis` | paragraphs with "It's not X. It's Y.", Appendix L patterns 1 to 4 of Paech et al., "Antislop" (ICLR 2026, CC BY 4.0) | `max` 5.17 |
+| `additive-antithesis` | paragraphs with "not X, but Y" or "not only X but also Y", Appendix L pattern 5 | `max` 3.18 |
+| `rather-than` | sentences with "rather than" or "instead of" | `max` 6.7 |
+| `postposed-negation` | sentences with "Y, not X" | `max` 5.17 |
+| `concessive-pivot` | sentences opening "While …," | `max` 2.98 |
+| `caveat-marker` | sentences with a word of the `caveats` table | `max` 12.73 |
+| `bullet-density` | list items | `max` 91.05 |
+| `em-dash` | sentences with an em dash | `max` 8.23 |
+| `tricolon` | lists of exactly three | `max` 3.26 |
+| `sentence-rhythm` | variation of sentence lengths, at least `min-sentences` (8) | `min` 0.4 |
+| `overrep` | each `baseline` word, in at least `min-count` (3) sentences | `ratio` 10 over its baseline rate |
+
+`overrep` follows §3 of Paech et al.: it reports a word the file uses in
+more than `ratio` times as many sentences per 1,000 words as its `baseline`
+rate. The `baseline` table, a word and its occurrences per 1,000 words of
+human text, holds 60 words that LLMs over-use; a project sets its own:
+
+```toml
+[lint.config.overrep.baseline]
+delve = 0.002
+tapestry = 0.004
+```
+
+`std/prose-semantic` needs `[lint.semantic]`. Then `exemplar-echo` reports a
+sentence whose cosine similarity to a sentence of the `exemplars` table
+reaches `threshold` (0.8), and `recap-echo` a section's closing paragraph
+that close to an earlier paragraph of the section (0.85).
+
+## Typeset
+
+`std/typeset` holds conventions of setting text in American English, after
+*The Chicago Manual of Style* and Bringhurst's *The Elements of Typographic
+Style*. A convention holds whoever writes, so every rule reports each
+instance; none is calibrated. Bold has no place in running text. Enable the
+module with `--enable std/typeset`.
+
+| Rule | Reports | Convention |
+|---|---|---|
+| `bold-emphasis` | bold in a sentence or a table's body | emphasis through phrasing, italics now and then (CMOS 7.50) |
+| `bold-run-in-head` | a paragraph or list item opening with a bold label | run-in heads in italics |
+| `stacked-emphasis` | bold and italics on one span | one emphasis at a time |
+| `long-emphasis` | emphasis over a sentence of four or more words, or across sentences | seldom as much as a sentence (CMOS 7.50) |
+| `caps-emphasis` | a word of the `caps-words` table in capitals | not capitals for emphasis (CMOS 7.48) |
+| `range-hyphen` | a hyphen in a range of numbers, dates and versions aside | an en dash for ranges |
+| `dash-substitute` | a spaced hyphen or a double hyphen between words | a closed em dash |
+| `spaced-em-dash` | an em dash with a space beside it | closed em dashes in American style |
+| `heading-period` | a heading that ends in a period | no period after a heading |
+| `stacked-marks` | `?!`, `!?`, `!!`, `??` | one mark |
+| `ellipsis` | three typed periods | `…` |
+

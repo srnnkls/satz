@@ -73,7 +73,7 @@ impl Module {
         let mut reader = Reader::new(source, schema)?;
         let mut module = Self {
             rules: Vec::new(),
-            defines: Defines::new(),
+            defines: Defines::default(),
             imports: Vec::new(),
         };
         while reader.peek().kind != Kind::Eof {
@@ -101,8 +101,7 @@ impl Module {
                     module.imports.push(name.text);
                 }
                 "define" => {
-                    let (name, define) = reader.define(&open)?;
-                    module.defines.insert(name, define);
+                    module.defines.insert(reader.define(&open)?);
                 }
                 "rule" => module.rules.push(rule(&mut reader, source, &open)?),
                 other => {

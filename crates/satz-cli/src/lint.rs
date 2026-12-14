@@ -6,9 +6,10 @@
 //! the project's is `.satz/lint` in the nearest directory holding `.git`, or
 //! else in the current directory.
 
+use std::collections::{BTreeMap, BTreeSet};
 use std::env;
 use std::fmt;
-use std::io::{self, Write};
+use std::io::{self, Read, Write};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::SystemTime;
@@ -18,8 +19,8 @@ use satz::lint::{
     Selection, Settings, Severity, Spec,
 };
 use satz::markdown::Markdown;
-use satz::query::Environment;
-use satz::{Frontend, Origin};
+use satz::query::{Environment, Value};
+use satz::{Frontend, Frontends, Origin};
 use serde::{Serialize, Serializer};
 
 use crate::config::{self, Source};
@@ -31,8 +32,12 @@ use crate::{Status, edits, input, json};
 pub(crate) struct Args {
     #[command(subcommand)]
     command: Option<Command>,
-    /// Files and directories to lint [default: the current directory]
+    /// Files and directories to lint, `-` for stdin [default: the current
+    /// directory]
     paths: Vec<PathBuf>,
+    /// The path stdin is shown as, which also picks its frontend.
+    #[arg(long, value_name = "PATH")]
+    stdin_path: Option<PathBuf>,
     /// Diagnostic output.
     #[arg(long, value_enum, default_value_t = Format::Text)]
     format: Format,
@@ -42,9 +47,15 @@ pub(crate) struct Args {
     /// Rules to disable (comma-separated, repeatable).
     #[arg(long, value_name = "RULE", value_delimiter = ',')]
     disable: Vec<String>,
+    /// Default-off modules or rules to run (comma-separated, repeatable).
+    #[arg(long, value_name = "MODULE|RULE", value_delimiter = ',')]
+    enable: Vec<String>,
     /// Apply the edits of the rules that found something.
     #[arg(long)]
     fix: bool,
+    /// Add to each JSON finding the values its message prints.
+    #[arg(long)]
+    values: bool,
 }
 
 #[derive(Debug, clap::Subcommand)]
@@ -68,8 +79,9 @@ pub(crate) fn run(args: &Args, source: &Source, out: &mut impl Write) -> Result<
         let id = RuleId::new(id.as_str()).map_err(|error| Failure::chain(&error))?;
         settings.disable.insert(id);
     }
+    settings.enable.extend(args.enable.iter().cloned());
     let environment = environment(settings.semantic, model.as_deref())?;
-    let frontends = input::frontends()?;
+    let frontends = input::frontends(false)?;
     let mut spec = Spec::default();
     config::DEFAULT.clone_into(&mut spec.labels.inline);
     spec.schema = frontends.schema().map_err(|error| Failure::chain(&error))?;
@@ -78,15 +90,30 @@ pub(crate) fn run(args: &Args, source: &Source, out: &mut impl Write) -> Result<
     if let Some(Command::Test) = &args.command {
         return test(&plan, &environment, out);
     }
-    let trees = input::read(&args.paths, &frontends)?;
-    let corpus = Corpus::new(trees, environment).map_err(|error| Failure::chain(&error))?;
+    if args.values && args.format != Format::Json {
+        return Err(Failure::new(
+            "--values adds to JSON findings; pass --format json",
+        ));
+    }
+    let sources = sources(args, &frontends)?;
+    let mut corpus = Corpus::new(input::parse(&sources, &frontends), environment)
+        .map_err(|error| Failure::chain(&error))?;
+    if plan.reads_prose(&Selection::All) {
+        let trees = input::parse(&sources, &input::frontends(true)?);
+        corpus = corpus
+            .with_prose(trees)
+            .map_err(|error| Failure::chain(&error))?;
+    }
     let diagnostics = plan
         .run(&corpus, &Selection::All)
         .map_err(|error| Failure::chain(&error))?;
     match args.format {
         Format::Json => json::write(
             out,
-            &diagnostics.iter().map(Record::new).collect::<Vec<_>>(),
+            &diagnostics
+                .iter()
+                .map(|diagnostic| Record::new(diagnostic, args.values))
+                .collect::<Vec<_>>(),
         )?,
         Format::Text => {
             for diagnostic in &diagnostics {
@@ -114,6 +141,54 @@ pub(crate) fn run(args: &Args, source: &Source, out: &mut impl Write) -> Result<
     } else {
         Status::Clean
     })
+}
+
+/// The files `args` name: stdin for `-`, read once and shown as
+/// `--stdin-path`, beside the files of the other paths.
+fn sources(args: &Args, frontends: &Frontends) -> Result<Vec<input::File>, Failure> {
+    let stdin = args
+        .paths
+        .iter()
+        .filter(|path| path.as_os_str() == "-")
+        .count();
+    if stdin > 1 {
+        return Err(Failure::new("- reads stdin, which can be named once"));
+    }
+    if stdin == 1 && args.fix {
+        return Err(Failure::new("--fix writes files, and stdin is no file"));
+    }
+    if stdin == 0 && args.stdin_path.is_some() {
+        return Err(Failure::new("--stdin-path names stdin, which only - reads"));
+    }
+    let roots: Vec<PathBuf> = args
+        .paths
+        .iter()
+        .filter(|path| path.as_os_str() != "-")
+        .cloned()
+        .collect();
+    let mut files = if roots.is_empty() && stdin == 1 {
+        Vec::new()
+    } else {
+        input::files(&roots, frontends)?
+    };
+    if stdin == 1 {
+        let shown = args
+            .stdin_path
+            .clone()
+            .unwrap_or_else(|| PathBuf::from("stdin.md"));
+        let mut text = String::new();
+        io::stdin().read_to_string(&mut text)?;
+        let file = input::File::named(&shown, text, frontends)
+            .ok_or_else(|| Failure::new("no frontend reads stdin"))?;
+        if files.iter().any(|other| other.name() == file.name()) {
+            return Err(Failure::new(format!(
+                "--stdin-path {} names a file that is linted too",
+                file.name()
+            )));
+        }
+        files.push(file);
+    }
+    Ok(files)
 }
 
 /// The environment rules run in, with the semantic model `dir` holds when
@@ -165,21 +240,33 @@ fn compiled(error: &CompileError, settings: &Settings) -> Failure {
 
 /// Runs each example over a corpus of its Markdown, printing the failures.
 fn test(plan: &Plan, environment: &Environment, out: &mut impl Write) -> Result<Status, Failure> {
-    let markdown = Markdown::new();
+    let (markdown, prose) = (Markdown::new(), Markdown::new().with_prose());
+    let reads_prose: BTreeSet<&RuleId> = plan
+        .rules()
+        .iter()
+        .filter(|rule| rule.prose)
+        .map(|rule| &rule.id)
+        .collect();
     let examples = plan.examples();
     let mut failed = 0;
     for example in examples {
-        let mut tree = markdown.parse(&Arc::new(satz::tree::Source::new(
-            "example.md",
-            example.text.as_str(),
-        )));
-        let root = tree.root().id();
-        if let Some(file) = tree.node_mut(root) {
-            file.attrs
-                .insert("path".to_owned(), "example.md".to_owned());
+        let source = Arc::new(satz::tree::Source::new("example.md", example.text.as_str()));
+        let tree = |markdown: &Markdown| {
+            let mut tree = markdown.parse(&source);
+            let root = tree.root().id();
+            if let Some(file) = tree.node_mut(root) {
+                file.attrs
+                    .insert("path".to_owned(), "example.md".to_owned());
+            }
+            tree
+        };
+        let mut corpus = Corpus::new([tree(&markdown)], environment.clone())
+            .map_err(|error| Failure::chain(&error))?;
+        if reads_prose.contains(&example.rule) {
+            corpus = corpus
+                .with_prose([tree(&prose)])
+                .map_err(|error| Failure::chain(&error))?;
         }
-        let corpus =
-            Corpus::new([tree], environment.clone()).map_err(|error| Failure::chain(&error))?;
         let at = format!("{}:{}", example.module, example.line);
         let found = match plan.run_example(example, &corpus) {
             Ok(Outcome::Pass) => continue,
@@ -240,6 +327,8 @@ struct Record<'a> {
     shared_phrases: &'a [String],
     #[serde(skip_serializing_if = "Option::is_none")]
     model: Option<&'a str>,
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    values: BTreeMap<&'a str, serde_json::Value>,
 }
 
 fn display<S: Serializer>(value: &impl fmt::Display, serializer: S) -> Result<S::Ok, S::Error> {
@@ -265,7 +354,7 @@ impl<'a> Location<'a> {
 }
 
 impl<'a> Record<'a> {
-    fn new(diagnostic: &'a Diagnostic) -> Self {
+    fn new(diagnostic: &'a Diagnostic, values: bool) -> Self {
         let origin = Location::new(diagnostic.origin());
         let (method, shared_phrases, model): (_, &[String], _) = match diagnostic.score() {
             Some(Score::Jaccard { shared, .. }) => (Some("jaccard"), shared, None),
@@ -285,6 +374,19 @@ impl<'a> Record<'a> {
             method,
             shared_phrases,
             model,
+            values: diagnostic
+                .values()
+                .iter()
+                .filter(|_| values)
+                .map(|(name, value)| {
+                    let value = match value {
+                        Value::Number(n) => serde_json::Number::from_f64(*n)
+                            .map_or(serde_json::Value::Null, serde_json::Value::Number),
+                        Value::Text(text) => serde_json::Value::String(text.clone()),
+                    };
+                    (name.as_str(), value)
+                })
+                .collect(),
         }
     }
 }

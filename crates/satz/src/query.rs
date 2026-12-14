@@ -17,6 +17,7 @@ mod define;
 mod group;
 mod lex;
 mod matcher;
+mod metric;
 mod pattern;
 mod predicate;
 mod read;
@@ -35,7 +36,8 @@ pub(crate) use self::matcher::lines;
 pub(crate) use self::read::{Importer, Reader, compute, suggest, unexpected};
 
 use self::group::Group;
-use self::pattern::{Check, Operand, Pattern, Relate};
+use self::metric::Metric;
+use self::pattern::{Check, Negation, Operand, Pattern, Relate};
 use self::sort::SortKey;
 use crate::edit::{Action, Change};
 use crate::similarity::{Embed, EmbedError, EmbeddingError};
@@ -45,30 +47,42 @@ use crate::tree::{NodeId, Position, Tree};
 /// The node type of a root that holds files: patterns never match it.
 pub const CORPUS: &str = "corpus";
 
+/// The node types only prose trees hold.
+const PROSE_TYPES: [&str; 3] = ["sentence", "emphasis", "strong"];
+
+/// The keys only prose trees fill.
+const PROSE_KEYS: [&str; 4] = ["prose", "prosewords", "lead", "carry"];
+
 /// Keys every node type takes.
 const TEXT_KEYS: [&str; 10] = [
     "text", "contains", "matches", "words", "node", "position", "lines", "chars", "norm", "dynamic",
 ];
 
 /// Keys compared as numbers.
-const NUMERIC_KEYS: [&str; 4] = ["level", "words", "lines", "chars"];
+const NUMERIC_KEYS: [&str; 6] = ["level", "words", "lines", "chars", "prosewords", "carry"];
 
 /// Types that accept any key.
 const OPEN_TYPES: [&str; 3] = ["_", "directive", "frontmatter"];
 
-const CORE_TYPES: [(&str, &[&str]); 18] = [
-    ("file", &["path"]),
-    ("section", &["id", "title", "level"]),
-    ("heading", &["level"]),
-    ("paragraph", &[]),
-    ("list", &["ordered"]),
-    ("item", &[]),
-    ("quote", &[]),
-    ("table", &[]),
+const CORE_TYPES: [(&str, &[&str]); 21] = [
+    ("file", &["path", "prosewords"]),
+    ("section", &["id", "title", "level", "prosewords"]),
+    ("heading", &["level", "prose", "prosewords"]),
+    ("paragraph", &["prose", "prosewords"]),
+    ("sentence", &["index", "prose", "prosewords", "carry"]),
+    ("emphasis", &["lead", "prose", "prosewords"]),
+    ("strong", &["lead", "prose", "prosewords"]),
+    ("list", &["ordered", "prosewords"]),
+    ("item", &["prosewords"]),
+    ("quote", &["prosewords"]),
+    ("table", &["prosewords"]),
     ("code", &["lang", "inline", "ticks"]),
-    ("row", &["table", "key", "value", "index", "header"]),
-    ("cell", &["index", "column"]),
-    ("link", &["url"]),
+    (
+        "row",
+        &["table", "key", "value", "index", "header", "prosewords"],
+    ),
+    ("cell", &["index", "column", "prose", "prosewords"]),
+    ("link", &["url", "prose", "prosewords"]),
     ("image", &["url"]),
     ("entry", &["key", "value", "index", "tag"]),
     ("problem", &["kind", "message"]),
@@ -495,6 +509,9 @@ pub enum RunError {
     /// The query reads a `$param` the environment does not set.
     #[error("${0} has no value")]
     MissingParam(String),
+    /// A defined key's measure reads a data table the environment lacks.
+    #[error("the data table {0:?} is missing")]
+    MissingTable(String),
     /// The query compares a `$param` as a number, but its value is text.
     #[error("${name} is {value:?}, but the query compares it as a number")]
     TextParam {
@@ -515,6 +532,9 @@ pub enum RunError {
         /// The count.
         count: usize,
     },
+    /// A file-local run named a node that is no file of the corpus.
+    #[error("node {0} is no file under the corpus root")]
+    NotAFile(NodeId),
 }
 
 /// A query read against a schema.
@@ -537,6 +557,8 @@ pub struct Query {
     /// The variables expression placeholders read, at their placeholder.
     computed: Vec<(String, usize)>,
     unit: Option<Unit>,
+    /// The defined keys the query reads, with their measures.
+    keys: BTreeMap<String, Metric>,
     edits: Vec<EditForm>,
     predicates: Vec<predicate::Predicate>,
 }
@@ -613,6 +635,81 @@ impl Query {
     #[must_use]
     pub fn is_semantic(&self) -> bool {
         self.semantic
+    }
+
+    /// Whether the query reads what only prose trees hold: a `sentence`,
+    /// `emphasis` or `strong` node, a `:prose`, `:prosewords`, `:lead`,
+    /// `:carry` or defined key, or an aggregate of one.
+    #[must_use]
+    pub fn prose(&self) -> bool {
+        let names_prose = |pattern: &Pattern| {
+            pattern
+                .kind
+                .as_deref()
+                .is_some_and(|kind| PROSE_TYPES.contains(&kind))
+                || pattern
+                    .attrs
+                    .iter()
+                    .any(|attr| self.reads_prose_key(&attr.key))
+        };
+        self.reaches(&names_prose)
+            || self
+                .group
+                .as_ref()
+                .is_some_and(|group| group.reads_prose(|key| self.reads_prose_key(key)))
+            || self
+                .predicates
+                .iter()
+                .any(predicate::Predicate::reads_prose)
+    }
+
+    /// Whether `key` is filled only in prose trees: a prose key, or a key
+    /// defined over a measure, which reads prose.
+    fn reads_prose_key(&self, key: &str) -> bool {
+        PROSE_KEYS.contains(&key) || self.keys.contains_key(key)
+    }
+
+    /// Whether the query follows a relation between units.
+    #[must_use]
+    pub fn has_relations(&self) -> bool {
+        self.reaches(&|pattern: &Pattern| {
+            !pattern.relations.is_empty()
+                || pattern
+                    .nots
+                    .iter()
+                    .any(|not| matches!(not, Negation::Relation(_)))
+        })
+    }
+
+    /// Whether `test` holds for a pattern of the query, nested ones and
+    /// those of its recursive defines included.
+    fn reaches(&self, test: &impl Fn(&Pattern) -> bool) -> bool {
+        fn walk(pattern: &Pattern, test: &impl Fn(&Pattern) -> bool) -> bool {
+            test(pattern)
+                || pattern.alts.iter().any(|alt| walk(alt, test))
+                || pattern
+                    .chains
+                    .iter()
+                    .flat_map(|chain| &chain.links)
+                    .any(|link| walk(&link.pattern, test))
+                || pattern.nots.iter().any(|not| match not {
+                    Negation::Pattern(inner) => walk(inner, test),
+                    Negation::Relation(relation) => walk(&relation.target, test),
+                })
+                || pattern
+                    .relations
+                    .iter()
+                    .any(|relation| walk(&relation.target, test))
+        }
+        self.members
+            .iter()
+            .chain(&self.absent)
+            .chain(self.group.iter().flat_map(Group::patterns))
+            .any(|pattern| walk(pattern, test))
+            || self
+                .predicates
+                .iter()
+                .any(|predicate| predicate.reaches(test))
     }
 
     /// The `$params` the query reads, and how it reads each.
@@ -735,8 +832,25 @@ impl Query {
     /// model fails, a `$param` is unset or text where a number is due, or the
     /// patterns join into too many combinations.
     pub fn run(&self, tree: &Tree, environment: &Environment) -> Result<Vec<Row>, RunError> {
+        self.check_environment(environment)?;
+        let facts = predicate::facts(&self.predicates, tree, environment)?;
+        let data = view::data_tree(&environment.data, &facts);
+        self.run_over(view::View::new(tree, data.as_ref()), tree, environment)
+    }
+
+    /// Fails when the environment lacks the model or a param the query
+    /// needs, or holds text where it needs a number.
+    fn check_environment(&self, environment: &Environment) -> Result<(), RunError> {
         if self.semantic && environment.embed.is_none() {
             return Err(RunError::NoModel);
+        }
+        if let Some(table) = self
+            .keys
+            .values()
+            .filter_map(Metric::table)
+            .find(|table| !environment.data.contains_key(*table))
+        {
+            return Err(RunError::MissingTable(table.to_owned()));
         }
         for (name, &kind) in &self.params {
             match environment.params.get(name) {
@@ -750,19 +864,85 @@ impl Query {
                 Some(_) => {}
             }
         }
-        let facts = predicate::facts(&self.predicates, tree, environment)?;
-        let data = view::data_tree(&environment.data, &facts);
-        self.run_over(tree, environment, data.as_ref())
+        Ok(())
     }
 
-    /// Matches the query over `tree` with the data tree `data` after it.
-    fn run_over(
+    /// Whether the query matches within one file at a time: one `file`
+    /// pattern beside data `row` patterns, no recursive predicate, and a
+    /// group, if any, keyed on the `file` capture. Such a query gives
+    /// the rows over a corpus that [`Query::run_in_file`] gives file by file.
+    #[must_use]
+    pub fn file_local(&self) -> bool {
+        fn kind(pattern: &Pattern) -> Option<&str> {
+            pattern.kind.as_deref()
+        }
+        let files: Vec<&str> = self
+            .members
+            .iter()
+            .filter(|pattern| kind(pattern) == Some("file"))
+            .filter_map(|pattern| pattern.capture.as_deref())
+            .collect();
+        let keyed = self.group.as_ref().is_none_or(|group| {
+            group.keys.iter().any(|key| {
+                key.input
+                    .capture()
+                    .is_some_and(|name| files.contains(&name))
+            })
+        });
+        let matched_files = self
+            .members
+            .iter()
+            .filter(|pattern| kind(pattern) == Some("file"))
+            .count();
+        matched_files == 1
+            && self
+                .members
+                .iter()
+                .all(|pattern| matches!(kind(pattern), Some("file" | "row")))
+            && self
+                .absent
+                .iter()
+                .all(|pattern| kind(pattern) == Some("row"))
+            && self.predicates.is_empty()
+            && keyed
+    }
+
+    /// Runs the query as [`Query::run`] does over the file `file` of
+    /// `tree`, a child of its corpus root, alone; the combination limit
+    /// applies to that file.
+    ///
+    /// # Errors
+    /// Returns [`RunError`] as [`Query::run`] does, and
+    /// [`RunError::NotAFile`] when `file` is no child of the root.
+    pub fn run_in_file(
         &self,
         tree: &Tree,
         environment: &Environment,
-        data: Option<&Tree>,
+        file: NodeId,
     ) -> Result<Vec<Row>, RunError> {
-        let view = view::View::new(tree, data);
+        let node = tree
+            .get(file)
+            .filter(|node| {
+                node.parent()
+                    .is_some_and(|parent| parent.id() == tree.root().id())
+            })
+            .ok_or(RunError::NotAFile(file))?;
+        self.check_environment(environment)?;
+        let data = view::data_tree(&environment.data, &predicate::Facts::new());
+        self.run_over(
+            view::View::within(tree, node, data.as_ref()),
+            tree,
+            environment,
+        )
+    }
+
+    /// Matches the query over `view` of `tree`.
+    fn run_over(
+        &self,
+        view: view::View<'_>,
+        tree: &Tree,
+        environment: &Environment,
+    ) -> Result<Vec<Row>, RunError> {
         let mut matcher = matcher::Matcher::new(self, environment, view);
         let bindings = match (self.members.as_slice(), self.absent.is_empty()) {
             ([member], true) => matcher.everywhere(member, self.captures[0].is_empty()),
@@ -832,9 +1012,20 @@ pub struct Row {
     /// Variable bindings by name, without the `?`; a group row binds only
     /// its key variables.
     pub vars: BTreeMap<String, String>,
+    /// The node and source range of each match behind a value capture after
+    /// a regexp or `(word …)` on `:prose`, in document order, by capture
+    /// name.
+    pub spans: BTreeMap<String, Vec<(NodeId, std::ops::Range<usize>)>>,
 }
 
 impl Row {
+    /// The node and source range of each match behind the value capture
+    /// `name`; empty when it records none.
+    #[must_use]
+    pub fn spans(&self, name: &str) -> &[(NodeId, std::ops::Range<usize>)] {
+        self.spans.get(name).map_or(&[], Vec::as_slice)
+    }
+
     /// The value a capture holds, if it holds one value.
     #[must_use]
     pub fn value(&self, name: &str) -> Option<&Value> {
