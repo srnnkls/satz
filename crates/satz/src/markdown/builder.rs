@@ -1,6 +1,8 @@
 //! Builds henia's element tree from a markdown-it document: sections around
 //! headings, goldmark's block and inline extents, tables as rows and cells.
 
+mod prose;
+
 use std::collections::{BTreeMap, HashMap, HashSet};
 
 use markdown_it::document::{Document, NodeId, Text, TextSpecial};
@@ -15,6 +17,7 @@ use markdown_it::plugins::cmark::block::paragraph::Paragraph;
 use markdown_it::plugins::cmark::block::reference::Definition;
 use markdown_it::plugins::cmark::inline::autolink::Autolink;
 use markdown_it::plugins::cmark::inline::backticks::CodeInline;
+use markdown_it::plugins::cmark::inline::emphasis::{Em, Strong};
 use markdown_it::plugins::cmark::inline::image::Image;
 use markdown_it::plugins::cmark::inline::link::Link;
 use markdown_it::plugins::extra::tables::{Table, TableBody, TableCell, TableHead, TableRow};
@@ -22,6 +25,7 @@ use markdown_it::plugins::html::html_block::HtmlBlock;
 use markdown_it::plugins::html::html_inline::HtmlInline;
 
 use super::directive::{self, Container, Delimiters, InlineDirective, Leaf, Span, source_span};
+use crate::tree::Prose;
 
 /// One node of the tree under construction, positioned in the parsed text.
 #[derive(Debug, Default)]
@@ -44,6 +48,8 @@ pub(super) struct Element {
     pub(super) link: Option<Span>,
     /// A block's span as markdown-it reads it, from its first marker.
     pub(super) source: Option<Span>,
+    /// The text a reader reads, in offsets of the parsed text.
+    pub(super) prose: Option<Prose>,
 }
 
 impl Element {
@@ -83,14 +89,18 @@ enum Item {
 
 /// Builds the element tree of `doc`, whose source is the parsed text;
 /// headings open sections inside directives, and at the top when
-/// `sectioned` is set.
-pub(super) fn build(doc: &Document, sectioned: bool) -> Element {
-    let mut builder = Builder::new(doc);
+/// `sectioned` is set. With `prose` set, paragraphs hold sentences, emphasis
+/// and strong spans are nodes, and inline-bearing nodes carry their prose.
+pub(super) fn build(doc: &Document, sectioned: bool, prose: bool) -> Element {
+    let mut builder = Builder::new(doc, prose);
     let mut root = Element::new("file");
     root.span((0, builder.src.len()));
     let items = builder.items(doc.root());
     builder.blocks(&mut root, items, sectioned);
     builder.finish(&mut root);
+    if prose {
+        prose::count_words(&mut root);
+    }
     root
 }
 
@@ -100,6 +110,7 @@ struct Builder<'a> {
     src: &'a [u8],
     newlines: Vec<usize>,
     ids: HashMap<NodeId, String>,
+    prose: bool,
 }
 
 fn is_block(doc: &Document, id: NodeId) -> bool {
@@ -137,7 +148,7 @@ fn cover(acc: &mut Option<Span>, (a, b): Span) {
 }
 
 impl<'a> Builder<'a> {
-    fn new(doc: &'a Document) -> Self {
+    fn new(doc: &'a Document, prose: bool) -> Self {
         let body = doc.source();
         let src = body.as_bytes();
         let mut builder = Self {
@@ -146,6 +157,7 @@ impl<'a> Builder<'a> {
             src,
             newlines: body.match_indices('\n').map(|(at, _)| at).collect(),
             ids: HashMap::new(),
+            prose,
         };
         builder.ids = builder.heading_ids();
         builder
@@ -336,10 +348,12 @@ impl<'a> Builder<'a> {
                 e.span((first.0, last.1));
             }
             e.text = lines.into_iter().map(|line| self.text(line)).collect();
+            self.read_prose(&mut e, self.doc.children(id), false);
         } else if n.is::<Paragraph>() {
             e = Element::new("paragraph");
             self.child_inlines(&mut e, id);
             e.span((s, self.trim_end(s, t)));
+            self.read_prose(&mut e, self.doc.children(id), true);
         } else if let Some(fence) = n.cast::<CodeFence>() {
             let info = fence.info.trim();
             e = Element::new("code")
@@ -407,6 +421,7 @@ impl<'a> Builder<'a> {
         if let Some((s, t)) = self.run_extent(run) {
             e.span((s, self.trim_end(s, t)));
         }
+        self.read_prose(&mut e, run, true);
         e
     }
 
@@ -606,6 +621,19 @@ impl<'a> Builder<'a> {
             self.child_inlines(&mut e, id);
             parent.children.push(e);
             return;
+        } else if self.prose && (n.is::<Em>() || n.is::<Strong>()) {
+            let kind = if n.is::<Strong>() {
+                "strong"
+            } else {
+                "emphasis"
+            };
+            let mut e = Element::new(kind);
+            if let Some(span) = source_span(self.doc, id) {
+                e.span(span);
+            }
+            self.child_inlines(&mut e, id);
+            parent.children.push(e);
+            return;
         } else {
             self.child_inlines(parent, id);
             return;
@@ -725,6 +753,7 @@ impl<'a> Builder<'a> {
                 }
                 if let Some(&cell) = cells.get(j) {
                     self.child_inlines(&mut c, cell);
+                    self.read_prose(&mut c, self.doc.children(cell), false);
                 }
                 r.children.push(c);
             }
@@ -797,6 +826,9 @@ impl<'a> Builder<'a> {
         let section = e.kind == "section";
         for c in &mut e.children {
             self.finish(c);
+            if prose::is_prose_only(c.kind) {
+                continue;
+            }
             let start = c.start.unwrap_or_default();
             if e.start.is_none_or(|s| section && start < s) {
                 e.start = Some(start);

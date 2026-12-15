@@ -5,6 +5,7 @@
 //! [`NodeRef`] handles, so one tree can be queried from several threads.
 
 mod position;
+mod prose;
 
 use std::collections::BTreeMap;
 use std::fmt;
@@ -12,6 +13,8 @@ use std::iter::FusedIterator;
 use std::num::NonZeroU32;
 
 pub use position::{Origin, OriginError, Position, PositionError, Source};
+pub use prose::Prose;
+pub(crate) use prose::ProseBuilder;
 
 /// The node kind of malformed input a frontend met.
 pub const PROBLEM: &str = "problem";
@@ -33,6 +36,9 @@ pub struct Node {
     pub position: Option<Position>,
     /// The file and source position every reported position reads.
     pub origin: Origin,
+    /// The text a reader reads in the node, set by a prose parse on
+    /// inline-bearing nodes.
+    pub prose: Option<Prose>,
 }
 
 impl Node {
@@ -47,6 +53,7 @@ impl Node {
             body: String::new(),
             position: None,
             origin,
+            prose: None,
         }
     }
 

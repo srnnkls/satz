@@ -54,6 +54,19 @@ named on the command line is always read, as plain text when no frontend
 claims its extension. A file that cannot be read is left out with an
 `omitted` line on stderr.
 
+`-` reads stdin as one more file, shown under `--stdin-path` (default
+`stdin.md`), whose extension picks its frontend; without other paths only
+stdin is read. `-` twice, `-` with `--fix`, `--stdin-path` without `-`, and
+a `--stdin-path` that names a file also read are usage errors:
+
+```console
+$ printf 'This matters.\n' | satz lint - --enable salience-flag --stdin-path reply.md
+reply.md:1:1: warning [salience-flag] the sentence declares its importance; state the consequence instead
+```
+
+Rules that read [prose](query.md#prose) run over prose trees of the same
+files, which `satz lint` parses when such a rule runs.
+
 ## Configuration
 
 `satz.toml` in the current directory configures lint under `[lint]`;
@@ -86,6 +99,9 @@ docs/deploy.md:11:10: warning [outdated-reference] "runbook" is marked outdated;
 ```
 
 - `disable` turns rules off by id; `--disable a,b` adds to it, and repeats.
+- `enable` turns on the rules of a module that is off by default, by module
+  name or rule id; `--enable a,b` adds to it, and `disable` wins. See
+  [Opt-in modules](#opt-in-modules).
 - `[lint.config.<id>]` sets `severity` and overrides the rule's params and
   data tables. A scalar is a param, a table or an array is a data table. Each
   is checked against the rule's own: a number param takes a number, and a
@@ -225,8 +241,11 @@ A document keeps a single Usage section.
 ````
 
 - The frontmatter sets `description`, `params` and `data` for every rule in
-  the module. Any other key is an error, unless the program loading the
-  module declares it.
+  the module, and `default: off` for an [opt-in module](#opt-in-modules). A
+  param that is a table keyed by rule id sets that rule's params over the
+  others, as `rather-than: {max: 0.268}`; a rule id that is also a param of
+  every rule is an error. Any other key is an error, unless the program
+  loading the module declares it.
 - Each `## <rule-id>` section explains its rule in prose, defines it in a
   ```` ```sq ```` block, and tests it with ```` ```md ```` examples under
   `### Matches` and `### Passes`. A Matches example must make its rule
@@ -251,6 +270,15 @@ Rule ids and module names are unique across all layers, and nothing shadows
 anything: to change a std rule, configure it, or disable it and compose a
 replacement.
 
+### Opt-in modules
+
+A module with `default: off` in its frontmatter loads with the others, so
+its rule ids are taken and `[lint.config.<id>]` and `disable` resolve them,
+but its rules run only when `enable` names the module or the rule. An
+unknown name is an error that suggests the nearest, and enabling a rule that
+compares texts under the semantic model needs `[lint.semantic]`. `satz lint
+test` runs the examples of every module, opt-in ones included.
+
 ### Forms
 
 - `(rule id :key value ... pattern...)` defines a rule: a query whose rows
@@ -260,6 +288,9 @@ replacement.
   pass the variables and captures it binds; every other variable stays local
   to each use. A define that calls itself or is defined more than once is
   [recursive](query.md#defines-and-imports).
+- `(define :name (measure argument...))` names a measure as a key, as
+  `(define :variety (mattr :prose 50))`; see
+  [Defined keys](query.md#defined-keys).
 - `(import module)` brings in a module's defines, as `(import std/structure)`
   brings in `repeated-heading`. Names that would collide are an error.
 
@@ -274,9 +305,9 @@ joins each banned title with the headings that repeat it.
 |---|---|
 | `:severity` | `warning` (default) or `error` |
 | `:message` | text with `{@c}` (path:line), `{@c.line}`, `{@c.column}`, `{@c.text}`, `{@c.lines}`, `{@c.source}`, `{@c.KEY}`, a value capture `{@n}`, `{@n.percent}` or `{@n.3}`, `{?var}`, `{$param}`, an expression `{(+ ?l 1)}` and `{shared}` |
-| `:at @a @b` | location: the first of these captures that matched; else the query's first capture |
-| `:related @c ...` | related location, chosen the same way |
-| `:focus ?var` | moves the location to the variable's first occurrence in the node's text, matched case-insensitively as `:contains` matches |
+| `:at @a @b` | location: the first of these captures that matched; else the query's first capture. A value capture after a regexp or `(word …)` on `:prose` locates at its match |
+| `:related @c ...` | related locations, chosen the same way: each match of such a value capture, each node a group collected, or else the capture's node |
+| `:focus ?var` | moves a node location to the variable's first occurrence in the node's text, matched case-insensitively as `:contains` matches; a match location stays |
 | `:score @capture` | fills `similarity` from a score capture |
 | `:method name` | `jaccard`, `containment` or `cosine`; fills `method`, and a `:score` needs it |
 | `:shared @a @b` | fills `shared_phrases` and `{shared}` with up to five shared phrases |
@@ -452,7 +483,9 @@ docs/review.md:7:1: warning [similar-content] paragraph has 36.8% word-shingle j
 Each finding has `path`, `line`, `column`, `severity`, `rule` and `message`,
 and `related` locations when the rule names them. A similarity finding adds
 `similarity`, the score, and `method`; a lexical one adds `shared_phrases`,
-and a semantic one `model`.
+and a semantic one `model`. With `--values`, a finding adds `values`, what the
+rule's message prints: each value capture with one value, such as an
+aggregate, as `@name`, and each variable as `?name`, as text.
 
 ```console
 $ satz lint docs/review.md --format json
@@ -491,5 +524,5 @@ and layered, each as a file of its own, and prints the examples that fail:
 
 ```console
 $ satz lint test
-8 lint examples passed
+68 lint examples passed
 ```

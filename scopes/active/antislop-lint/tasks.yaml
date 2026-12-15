@@ -1,0 +1,149 @@
+scope: antislop-lint
+code: ASL
+next_id: 19
+tasks:
+  - id: ASL-001
+    content: "Domain as types (Wlaschin), new items only: cargo feature prose with optional sentencex; tree::Prose with segments pairing a prose range and a source range, Prose::text and Prose::source, Node::prose; Markdown::with_prose and Plain::new/with_prose; query value form Word, group Op::Rate and Op::Cv, aggregate filter operand as Expr, capture ranges on bindings and Row::spans, Query::prose; lint Settings::enable, RuleMeta::prose and default_off, Corpus::prose and with_prose, CompileError::UnknownEnable, SemanticDisabled and ProseRelation, RunError::MissingProse; new operations with todo!() bodies, and an arm or field in every exhaustive match and struct literal the new variants and fields reach, so the suite stays green; existing signatures untouched except Plain; every FR and TR maps to a signature or a named runtime check (AD-1..AD-25, TR-10)"
+    status: done
+    active_form: "Modelling the antislop-lint domain in types"
+    domain: rust
+    depends_on: [sq-transform/SQT-010]
+    files: ["Cargo.toml", "Cargo.lock", "crates/satz/Cargo.toml", "crates/satz-cli/Cargo.toml", "crates/satz/src/lib.rs", "crates/satz/src/tree.rs", "crates/satz/src/tree/", "crates/satz/src/prose.rs", "crates/satz/src/markdown/parse.rs", "crates/satz/src/plain.rs", "crates/satz/src/query.rs", "crates/satz/src/query/pattern.rs", "crates/satz/src/query/group.rs", "crates/satz/src/query/rows.rs", "crates/satz/src/query/matcher.rs", "crates/satz/src/query/read.rs", "crates/satz/src/query/check.rs", "crates/satz/src/lint.rs", "crates/satz/src/lint/compile.rs", "crates/satz/src/lint/run.rs", "crates/satz-cli/src/input.rs", "crates/satz-cli/src/lint.rs"]
+  - id: ASL-002
+    content: "loqui rust guidelines applied to the touched modules before behavior lands: idioms and edition 2024 in markdown/builder.rs, plain.rs, query/matcher.rs, query/group.rs, lint/header.rs, lint/compile.rs, lint/run.rs and satz-cli lint.rs, config.rs, input.rs; suite green"
+    status: done
+    active_form: "Applying the Rust guidelines to the touched modules"
+    domain: rust
+    depends_on: [ASL-001]
+    files: ["crates/satz/src/markdown/builder.rs", "crates/satz/src/plain.rs", "crates/satz/src/query/matcher.rs", "crates/satz/src/query/group.rs", "crates/satz/src/lint/header.rs", "crates/satz/src/lint/compile.rs", "crates/satz/src/lint/run.rs", "crates/satz-cli/src/lint.rs", "crates/satz-cli/src/config.rs", "crates/satz-cli/src/input.rs"]
+  - id: ASL-003
+    content: "Strict lint gate confirmed: `mise run loqui:check` (format, clippy pedantic, cargo deny) passes with warnings as errors after ASL-001 and ASL-002, with and without the prose feature; cargo deny accepts sentencex and its dependencies, exceptions named per rule with a reason (INV-5, AC-27)"
+    status: done
+    active_form: "Confirming the strict lint gate"
+    domain: rust
+    depends_on: [ASL-002]
+    files: ["hk.pkl", "deny.toml", "Cargo.toml"]
+  - id: ASL-004
+    content: "Prose derivation: emphasis and strong nodes with delimiters and :lead; Prose text and segments for paragraph, heading, cell, emphasis, strong and link from Markdown's inline text nodes, with markup dropped, entities and backslash escapes decoded as one segment over their whole source, soft breaks as a space, code spans, images, inline directives and double-quoted spans removed; plain-text paragraphs with quoted spans removed; core schema types and per-type keys; :prose and :prosewords in the matcher, container sums over paragraphs, headings and cells, those inside quotes and container directives included; regexp, contains, near, overlap and similar on :prose; tree comparison test (FR-2, FR-3, FR-4, TR-2, AD-5, AD-19, AD-22, INV-4, INV-8, AC-5, AC-28, AC-31)"
+    status: done
+    active_form: "Deriving prose texts and emphasis nodes"
+    domain: rust
+    depends_on: [ASL-003]
+    files: ["crates/satz/src/prose.rs", "crates/satz/src/tree.rs", "crates/satz/src/markdown/builder.rs", "crates/satz/src/markdown/parse.rs", "crates/satz/src/markdown/prose.rs", "crates/satz/src/plain.rs", "crates/satz/src/query.rs", "crates/satz/src/query/matcher.rs", "crates/satz/src/query/tests.rs"]
+  - id: ASL-005
+    content: "Sentences: masked text with code spans, links, images and inline directives as x runs that keep the case of their first visible letter and emphasis delimiters as spaces; sentencex en boundaries; sentence nodes with :index, each holding the inline nodes it contains whole and the slice of its paragraph's prose; no merging, an emphasis or strong span that crosses a boundary a child of the paragraph after its sentences with its descendants; finish never grows a node over sentence, emphasis or strong children; one sentence without a boundary; plain-text paragraphs unmasked; fixture sentences.md with its expected offset table (FR-1, TR-1, AD-2, AD-4, AD-21, AC-1, AC-2, AC-3, AC-29, AC-30)"
+    status: done
+    active_form: "Splitting paragraphs into sentence nodes"
+    domain: rust
+    depends_on: [ASL-004]
+    files: ["crates/satz/src/prose.rs", "crates/satz/src/markdown/builder.rs", "crates/satz/src/markdown/prose.rs", "crates/satz/src/plain.rs", "crates/satz/src/markdown/testdata/sentences.md"]
+  - id: ASL-006
+    content: "Tree selection: Query::prose and RuleMeta::prose from the types, keys, rate and :prosewords measures a query names, defines and imports included; Corpus::with_prose; Plan::run and Plan::run_example evaluate each rule over the tree it needs, with empty typed and targets for prose rules, one sort and deduplication, RunError::MissingProse; CompileError::ProseRelation; satz query builds prose trees on request; satz lint adds the prose corpus when an enabled rule asks, and satz lint test builds an example's prose tree when its rule asks (FR-14, FR-17, TR-4, TR-6, TR-7, AD-3, AD-6, AD-24, INV-1, AC-18, AC-19, AC-20, AC-33)"
+    status: done
+    active_form: "Selecting the tree each query and rule reads"
+    domain: rust
+    depends_on: [ASL-005]
+    files: ["crates/satz/src/query.rs", "crates/satz/src/query/check.rs", "crates/satz/src/lint.rs", "crates/satz/src/lint/compile.rs", "crates/satz/src/lint/run.rs", "crates/satz/src/lint/tests/", "crates/satz-cli/src/input.rs", "crates/satz-cli/src/lint.rs", "crates/satz-cli/src/query.rs", "tests/cli/query.md", "tests/cli/lint.md"]
+  - id: ASL-007
+    content: "Match ranges: a regexp with named groups binds once per non-overlapping match, a pattern under * or + keeping its first; a value capture after a regexp or word on :prose records its node and the source range of its match through Prose::source, the binding's own match for named groups, else the first; rows that differ only in a capture's range stay distinct; Row::spans; :at and :related locate at a value capture's range, a grouped row at its first range and :related at each, a value capture without a range not locating, zero-width matches at their offset, empty prose not locating, :focus only for node locations; non-ASCII, entity and repeated-value tests (FR-9, FR-10, TR-5, AD-14, AD-23, INV-7, AC-10, AC-11, AC-32)"
+    status: done
+    active_form: "Binding regexp groups per match and locating at capture ranges"
+    domain: rust
+    depends_on: [ASL-006]
+    files: ["crates/satz/src/query/matcher.rs", "crates/satz/src/query/rows.rs", "crates/satz/src/query.rs", "crates/satz/src/lint/run.rs", "crates/satz/src/query/tests.rs", "crates/satz/src/lint/tests/"]
+  - id: ASL-008
+    content: "word value form on :prose: a string or a bound variable, case-insensitive between word boundaries, phrases with any whitespace between words, range of the first occurrence recorded for the tested node; reader rejects an unbound variable and any key but :prose (FR-8, TR-3, AC-9)"
+    status: done
+    active_form: "Adding whole-word matching"
+    domain: rust
+    depends_on: [ASL-007]
+    files: ["crates/satz/src/query/read.rs", "crates/satz/src/query/pattern.rs", "crates/satz/src/query/matcher.rs", "crates/satz/src/query/check.rs", "crates/satz/src/query/tests.rs"]
+  - id: ASL-009
+    content: "rate and cv aggregates and filter expressions: grammar, node-capture group-key check for rate's second capture, denominator as the summed :prosewords of that capture's distinct nodes, :prosewords as a measure of sum, min, max and cv, unbound results for zero words, a single node or a zero mean; filters over numbers, params, group-key variables and arithmetic through Expr::eval, non-numbers dropping the group; reader rejections of TR-3 (FR-5, FR-6, FR-7, TR-3, TR-4, AD-15, INV-6, AC-6, AC-7, AC-8, AC-34)"
+    status: done
+    active_form: "Adding rate and cv aggregates"
+    domain: rust
+    depends_on: [ASL-008]
+    files: ["crates/satz/src/query/group.rs", "crates/satz/src/query/rows.rs", "crates/satz/src/query/read.rs", "crates/satz/src/query/check.rs", "crates/satz/src/query/tests.rs", "tests/cli/query.md"]
+  - id: ASL-010
+    content: "Opt-in modules: default: off frontmatter; Settings::enable with module names and rule ids, disable wins, UnknownEnable with the nearest name; default-off rules registered for id collisions, config and disable; SemanticDisabled for an enabled default-off semantic rule; --enable and [lint] enable; satz lint test runs default-off examples with semantic off; the pinned example totals of tests/cli/lint.md stay in step (FR-12, FR-13, FR-14, TR-7, AD-8, AD-9, INV-2, AC-13, AC-14, AC-15)"
+    status: done
+    active_form: "Adding opt-in modules"
+    domain: rust
+    depends_on: [ASL-006]
+    files: ["crates/satz/src/lint/header.rs", "crates/satz/src/lint/load.rs", "crates/satz/src/lint/compile.rs", "crates/satz/src/lint.rs", "crates/satz/src/lint/run.rs", "crates/satz/src/lint/tests/", "crates/satz-cli/src/config.rs", "crates/satz-cli/src/lint.rs", "tests/cli/lint.md"]
+  - id: ASL-011
+    content: "Per-rule params: frontmatter params maps keyed by rule id layered over scalars; a rule id equal to a scalar param's name is a load error; [lint.config.<id>] overrides per rule (FR-15, AD-18, AC-16)"
+    status: done
+    active_form: "Adding per-rule params"
+    domain: rust
+    depends_on: [ASL-010]
+    files: ["crates/satz/src/lint/header.rs", "crates/satz/src/lint/load.rs", "crates/satz/src/lint/compile.rs", "crates/satz/src/lint/tests/"]
+  - id: ASL-012
+    content: "Related locations per hit: :related on a grouped row yields every node of the first related capture that matched, in document order; ungrouped rows unchanged; text and JSON output (FR-11, AD-16, INV-1)"
+    status: done
+    active_form: "Listing every hit as a related location"
+    domain: rust
+    depends_on: [ASL-007, ASL-010]
+    files: ["crates/satz/src/lint/run.rs", "crates/satz/src/lint/tests/", "tests/cli/lint.md"]
+  - id: ASL-013
+    content: "Stdin: satz lint - reads stdin once into an in-memory Source named by --stdin-path (default stdin.md), parsed by the frontend that name selects, beside other paths; usage errors for - with --fix, a second -, --stdin-path without -, and a --stdin-path equal to a collected file's cleaned path (FR-16, TR-8, AD-17)"
+    status: done
+    active_form: "Linting stdin"
+    domain: rust
+    depends_on: [ASL-012]
+    files: ["crates/satz-cli/src/input.rs", "crates/satz-cli/src/lint.rs", "tests/cli/lint.md"]
+  - id: ASL-014
+    content: "std/prose presence rules, default off, per the catalogue: salience-flag, importance-frame, signpost, recap-marker, stock-validator, bold-lead-in, cleft-antithesis, fragment-antithesis, countdown, each with Matches and Passes examples; module registered in STD; example totals of tests/cli/lint.md updated (FR-18, AD-7, AD-10)"
+    status: done
+    active_form: "Writing the std/prose presence rules"
+    domain: rust
+    depends_on: [ASL-009, ASL-011]
+    files: ["crates/satz/std/prose.md", "crates/satz/src/lint/load.rs", "tests/cli/lint.md", "docs/lint.md"]
+  - id: ASL-015
+    content: "Appendix L port in std/prose: corrective-antithesis clauses 1-4 and additive-antithesis with not only … but also, every head at a word boundary, each clause located at the value capture of its regexp with :at and its message reading ?neg, exclusion groups and tables per the design, one message per rule, paper credited; per-clause probes as library tests, module Matches and Passes that hold for every clause (FR-20, TR-9, AD-12, AD-20, AC-4, AC-24, AC-26)"
+    status: done
+    active_form: "Porting the Appendix L antithesis regexps"
+    domain: rust
+    depends_on: [ASL-014]
+    files: ["crates/satz/std/prose.md", "crates/satz/src/lint/tests/", "tests/cli/lint.md", "docs/lint.md"]
+  - id: ASL-016
+    content: "std/prose density rules and overrep per the catalogue: per-file grouping, min-words floor, per-rule params with the sourced defaults, findings at the file with rate and threshold and every hit related, tricolon limited to lists of three, animate-inanimate with its subjects and verbs in one regexp, appendix fixtures per the design table, a non-guide failing fixture per calibrated rule; overrep over the empty baseline table (FR-18, FR-19, FR-21, AD-11, AD-13, AD-25, AC-12, AC-22, AC-25, AC-35, AC-36)"
+    status: done
+    active_form: "Writing the std/prose density rules"
+    domain: rust
+    depends_on: [ASL-012, ASL-015]
+    files: ["crates/satz/std/prose.md", "crates/satz/src/lint/tests/", "tests/cli/lint.md", "docs/lint.md"]
+  - id: ASL-017
+    content: "std/prose-semantic, default off: exemplar-echo over an exemplars table and recap-echo as the design writes them, locating at the sentence and the closing paragraph, threshold and min-words params; module registered in STD; library tests with a test Embed (FR-22, AD-9, INV-3, AC-21)"
+    status: done
+    active_form: "Writing the std/prose-semantic rules"
+    domain: rust
+    depends_on: [ASL-016]
+    files: ["crates/satz/std/prose-semantic.md", "crates/satz/src/lint/load.rs", "crates/satz/src/lint/tests/"]
+  - id: ASL-018
+    content: "Integration and docs: the field guide as a CLI fixture; each calibrated max measured on it and set at 2x its highest rate, sentence-rhythm's min kept at 0.45 with the guide's cv recorded; scrut cases for the guide's recorded hits, max = 100 silencing rather-than, and the stdin reply failing under --strict; docs/query.md (types, keys, word, rate, cv, filters, per-match groups), docs/lint.md (default-off modules, enable, per-rule params, related hits, stdin, example totals), docs/rules.md (both modules) and README (AC-17, AC-23, AD-11)"
+    status: done
+    active_form: "Calibrating on the guide and documenting prose linting"
+    domain: rust
+    depends_on: [ASL-013, ASL-017]
+    files: ["tests/cli/prose.md", "tests/cli/fixtures/field-guide.md", "crates/satz/std/prose.md", "docs/query.md", "docs/lint.md", "docs/rules.md", "README.md", "scopes/draft/antislop-lint/validation.yaml"]
+
+meta:
+  created: 2026-12-10
+  last_updated: 2026-12-10
+  progress: 18/18
+
+phases:
+  - name: Foundation
+    tasks: [ASL-001, ASL-002, ASL-003]
+  - name: Prose trees
+    tasks: [ASL-004, ASL-005, ASL-006]
+  - name: sq primitives
+    tasks: [ASL-007, ASL-008, ASL-009]
+  - name: Lint plumbing
+    tasks: [ASL-010, ASL-011, ASL-012, ASL-013]
+  - name: Rule modules
+    tasks: [ASL-014, ASL-015, ASL-016, ASL-017]
+  - name: Integration and docs
+    tasks: [ASL-018]

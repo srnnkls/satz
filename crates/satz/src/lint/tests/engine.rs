@@ -45,6 +45,23 @@ fn corpus(files: &[(&str, &str)]) -> Corpus {
     Corpus::new(trees, Environment::new(UNIX_EPOCH)).unwrap()
 }
 
+fn example_corpus(text: &str) -> Corpus {
+    let plain = corpus(&[("example.md", text)]);
+    #[cfg(feature = "prose")]
+    {
+        let mut tree = Markdown::new()
+            .with_prose()
+            .parse(&Arc::new(Source::new("example.md", text)));
+        let root = tree.root().id();
+        let file = tree.node_mut(root).unwrap();
+        file.attrs
+            .insert("path".to_owned(), "example.md".to_owned());
+        plain.with_prose([tree]).unwrap()
+    }
+    #[cfg(not(feature = "prose"))]
+    plain
+}
+
 fn run(plan: &Plan, files: &[(&str, &str)]) -> Vec<Diagnostic> {
     plan.run(&corpus(files), &Selection::All).unwrap()
 }
@@ -87,7 +104,7 @@ fn std_examples_pass() {
     assert!(!plan.examples().is_empty(), "{:?}", plan.examples());
     for example in plan.examples() {
         let outcome = plan
-            .run_example(example, &corpus(&[("example.md", &example.text)]))
+            .run_example(example, &example_corpus(&example.text))
             .unwrap();
         assert_eq!(
             outcome,
@@ -105,6 +122,7 @@ fn std_rules_come_from_their_modules() {
     let rules: Vec<(&str, &str)> = plan
         .rules()
         .iter()
+        .filter(|r| !r.default_off)
         .map(|r| (r.id.as_str(), r.module.as_str()))
         .collect();
     assert_eq!(
@@ -682,9 +700,12 @@ fn invalid_settings_fail_to_compile() {
         disable: BTreeSet::from([id("no-such-rule")]),
         ..Settings::default()
     };
-    assert_eq!(
-        compile_error(disabled).to_string(),
-        "no rule no-such-rule; valid: duplicate-content outdated-reference similar-content semantic-content duplicate-heading"
+    let unknown = compile_error(disabled).to_string();
+    assert!(
+        unknown.starts_with("no rule no-such-rule; valid: ")
+            && unknown.contains("duplicate-content outdated-reference")
+            && unknown.contains("similar-content semantic-content duplicate-heading"),
+        "{unknown}"
     );
     let mut typo = Settings::default();
     typo.config
@@ -1153,5 +1174,89 @@ fn grouped_edits_in_rule_fixes_apply_every_merged_row() {
     assert_eq!(
         fixed("# Doc\n\n:::toc\n:::\n\n## One\n\n## Two\n", toc).1,
         "# Doc\n\n:::toc\n- [One](#one)\n- [Two](#two)\n:::\n\n## One\n\n## Two\n"
+    );
+}
+
+const OPT_IN: &str = "---\ndefault: off\nparams:\n  level: 1\n  loud: {level: 2}\n---\n\n## loud\n\n```sq\n(rule loud :message \"loud {$level}\" (heading :level $level) @h)\n```\n\n## quiet\n\n```sq\n(rule quiet :message \"quiet {$level}\" (heading :level $level) @h)\n```\n";
+
+const LEVELS: &[(&str, &str)] = &[("a.md", "# One\n\n## Two\n")];
+
+fn opt_in(enable: &[&str], disable: &[&str]) -> Result<Plan, CompileError> {
+    compile(
+        vec![module("opt.md", OPT_IN)],
+        Settings {
+            enable: enable.iter().map(|name| (*name).to_owned()).collect(),
+            disable: disable.iter().map(|name| id(name)).collect(),
+            ..Settings::default()
+        },
+    )
+}
+
+#[test]
+fn default_off_rules_run_only_when_enabled() {
+    let off = opt_in(&[], &[]).unwrap();
+    assert!(
+        off.rules()
+            .iter()
+            .any(|rule| rule.id == id("loud") && rule.default_off)
+    );
+    assert_eq!(listed(&run(&off, LEVELS)), Vec::<String>::new());
+    let module = opt_in(&["opt"], &[]).unwrap();
+    assert_eq!(
+        listed(&run(&module, LEVELS)),
+        ["quiet a.md:1:3: quiet 1", "loud a.md:3:4: loud 2"]
+    );
+    let rule = opt_in(&["loud"], &[]).unwrap();
+    assert_eq!(listed(&run(&rule, LEVELS)), ["loud a.md:3:4: loud 2"]);
+    let disabled = opt_in(&["opt"], &["loud"]).unwrap();
+    assert_eq!(listed(&run(&disabled, LEVELS)), ["quiet a.md:1:3: quiet 1"]);
+    assert_eq!(off.examples().len(), module.examples().len());
+}
+
+#[test]
+fn unknown_enable_names_hint_the_nearest() {
+    let error = opt_in(&["lout"], &[]).unwrap_err();
+    assert!(
+        matches!(&error, CompileError::UnknownEnable { name, hint } if name == "lout" && hint.contains("loud")),
+        "{error}"
+    );
+}
+
+#[test]
+fn default_off_rule_ids_collide_like_any_other() {
+    let settings = Settings {
+        rules: vec![InlineRule::new(id("loud"), "(heading) @h", "m")],
+        ..Settings::default()
+    };
+    let error = compile(vec![module("opt.md", OPT_IN)], settings).unwrap_err();
+    assert!(
+        matches!(error, CompileError::DuplicateRule { .. }),
+        "{error}"
+    );
+}
+
+#[test]
+fn rule_params_need_their_rule_and_a_name_of_their_own() {
+    let clash = "---\nparams:\n  loud: 1\n---\n\n## loud\n\n```sq\n(rule loud :message \"m\" (heading) @h)\n```\n";
+    let error = compile(vec![module("clash.md", clash)], Settings::default()).unwrap_err();
+    assert!(matches!(error, CompileError::Malformed { .. }), "{error}");
+    let stray = "---\nparams:\n  gone: {level: 1}\n---\n\n## loud\n\n```sq\n(rule loud :message \"m\" (heading) @h)\n```\n";
+    let error = compile(vec![module("stray.md", stray)], Settings::default()).unwrap_err();
+    assert!(error.to_string().contains("gone"), "{error}");
+}
+
+#[test]
+fn an_enabled_semantic_rule_needs_semantic_settings() {
+    let semantic = "---\ndefault: off\n---\n\n## echo\n\n```sq\n(rule echo :message \"m\" (paragraph :text ?t) (paragraph :text (similar ?t 0.8 @s)) @p)\n```\n";
+    let off = compile(vec![module("echo.md", semantic)], Settings::default());
+    assert!(off.is_ok());
+    let enabled = Settings {
+        enable: BTreeSet::from(["echo".to_owned()]),
+        ..Settings::default()
+    };
+    let error = compile(vec![module("echo.md", semantic)], enabled).unwrap_err();
+    assert!(
+        matches!(error, CompileError::SemanticDisabled { .. }),
+        "{error}"
     );
 }

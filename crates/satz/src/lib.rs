@@ -42,7 +42,7 @@
 //! use satz::tree::Source;
 //!
 //! # fn main() -> Result<(), Box<dyn std::error::Error>> {
-//! let frontends = Frontends::new(vec![Arc::new(Markdown::new()), Arc::new(Plain)], Some("plain"))?;
+//! let frontends = Frontends::new(vec![Arc::new(Markdown::new()), Arc::new(Plain::new())], Some("plain"))?;
 //! let markdown = frontends.by_path(Path::new("guide.md")).ok_or("no frontend")?;
 //! let source = Source::new("guide.md", "# Guide\n\n## Usage\n\nRun it.\n\n## Usage\n\nAgain.\n");
 //! let tree = markdown.parse(&Arc::new(source));
@@ -178,6 +178,18 @@
 //! # Ok(())
 //! # }
 //! ```
+//!
+//! # Prose
+//!
+//! With the `prose` feature, `Markdown::new().with_prose()` and
+//! `Plain::new().with_prose()` read prose trees: paragraphs hold their
+//! sentences, emphasis and strong spans are nodes, and inline-bearing nodes
+//! carry [`tree::Prose`], the text a reader reads mapped back to the source.
+//! [`query::Query::prose`] and [`lint::RuleMeta::prose`] say which queries
+//! and rules read them; a lint corpus takes the prose trees of its files
+//! through [`lint::Corpus::with_prose`], and the std modules `std/prose`,
+//! `std/prose-semantic`, `std/cohesion` and `std/typeset` load, off until
+//! [`lint::Settings::enable`] names them.
 #![forbid(unsafe_code)]
 
 pub mod edit;
@@ -185,6 +197,7 @@ pub mod frontend;
 pub mod lint;
 pub mod markdown;
 pub mod plain;
+mod prose;
 pub mod query;
 pub mod similarity;
 mod template;

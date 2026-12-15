@@ -1406,6 +1406,29 @@ fn score_is_not_a_variable() {
 }
 
 #[test]
+fn modules_export_defined_keys() {
+    let shared = "(define :variety (mattr :prose $window))";
+    let source = r#"
+(import std)
+(rule varied :message "{@v}" (file :variety (> 0.5) @v) @f)"#;
+    let import = |_: &str| {
+        Module::read(shared, &schema(), |_: &str| Err("no imports"))
+            .map(|m| m.defines)
+            .map_err(|e| e.to_string())
+    };
+    let module = Module::read(source, &schema(), import).unwrap();
+    let query = &module.rules[0].query;
+    assert!(query.prose());
+    assert_eq!(
+        module.rules[0].params(),
+        BTreeMap::from([("window".to_owned(), ParamKind::Number)])
+    );
+    let twice = "(define :variety (mattr :prose 5)) (import std)";
+    let error = Module::read(twice, &schema(), import).unwrap_err();
+    assert!(error.message().contains(":variety"), "{}", error.message());
+}
+
+#[test]
 fn read_module() {
     let shared = "(define (titled ?t) (section > (heading :text ?t)))";
     let source = r#"
@@ -2631,12 +2654,400 @@ mod template_reading {
         ]);
         let row = Row {
             captures: BTreeMap::from([("r".to_owned(), Capture::Nodes(vec![Hit::Row(attrs)]))]),
-            vars: BTreeMap::new(),
+            ..Row::default()
         };
         let tree = files(&[("a.md", "# A\n")]);
         assert_eq!(
             template::render("[{@r.source}|{@r.value}]", &row, &tree, &BTreeMap::new()).unwrap(),
             "[|v]"
         );
+    }
+}
+
+#[test]
+fn queries_say_whether_they_read_prose() {
+    let reads = |query: &str| Query::read(query, &Schema::core(), None).unwrap().prose();
+    for query in [
+        "(sentence) @s",
+        "(paragraph (emphasis)) @p",
+        "(paragraph :prose /x/) @p",
+        "(file :prosewords (> 3)) @f",
+        "(heading (strong :lead \"true\")) @h",
+        "(file (paragraph)? @p) @f (group @f (sum :prosewords @p @n))",
+        "(file (not (sentence))) @f",
+        "(define (said @s) (sentence) @s) (said @s)",
+    ] {
+        assert!(reads(query), "{query}");
+    }
+    for query in [
+        "(paragraph > (link)) @p",
+        "(file (paragraph)? @p) @f (group @f (sum :words @p @n))",
+    ] {
+        assert!(!reads(query), "{query}");
+    }
+}
+
+#[test]
+fn prose_keys_belong_to_their_types() {
+    let error = read_error("(file :prose ?p) @f");
+    assert!(error.message().contains("prose"), "{}", error.message());
+    Query::read("(file :prosewords ?n @n)", &schema(), None).unwrap();
+    Query::read("(sentence :index 0 :prose ?p @p) @s", &schema(), None).unwrap();
+}
+
+#[cfg(feature = "prose")]
+mod prose_aggregates {
+    use super::*;
+    use crate::tree::Source;
+
+    fn prose_corpus(text: &str) -> Tree {
+        let mut tree = Tree::new(Node::new(
+            CORPUS,
+            Origin::within(&Arc::new(Source::new(CORPUS, "")), None),
+        ));
+        let root = tree.root().id();
+        let file = Markdown::new()
+            .with_prose()
+            .parse(&Arc::new(Source::new("a.md", text)));
+        tree.graft(root, file).unwrap();
+        tree
+    }
+
+    fn rows(query: &str, text: &str, env: &Environment) -> Vec<Row> {
+        let query = Query::read(query, &Schema::core(), None)
+            .unwrap_or_else(|e| panic!("read {query:?}: {e}"));
+        query.run(&prose_corpus(text), env).unwrap()
+    }
+
+    fn number(row: &Row, name: &str) -> Option<f64> {
+        match row.value(name)? {
+            Value::Number(n) => Some(*n),
+            Value::Text(text) => text.parse().ok(),
+        }
+    }
+
+    fn five_hundred_words_three_rather_than_sentences() -> String {
+        let mut text = String::from(
+            "We chose this rather than that. Use tea rather than coffee rather than juice. Walk rather than run.",
+        );
+        for _ in 0..48 {
+            text.push_str(" One two three four five six seven eight nine ten.");
+        }
+        text.push_str(" Eleven twelve.\n");
+        text
+    }
+
+    #[test]
+    fn rate_counts_distinct_nodes_per_thousand_prose_words() {
+        let env = Environment::new(UNIX_EPOCH);
+        let query = "(file (sentence :prose /rather than/) @s) @f (group @f (rate @s @f @r))";
+        let found = rows(
+            query,
+            &five_hundred_words_three_rather_than_sentences(),
+            &env,
+        );
+        assert_eq!(found.len(), 1);
+        assert_eq!(number(&found[0], "r"), Some(6.0));
+        let none = rows(
+            "(file (paragraph)? @s) @f (group @f (rate @s @f @r))",
+            "```\ncode\n```\n",
+            &env,
+        );
+        assert_eq!(number(&none[0], "r"), None);
+        let filtered = rows(
+            "(file (paragraph)? @s) @f (group @f (rate @s @f @r (> 0)))",
+            "```\ncode\n```\n",
+            &env,
+        );
+        assert_eq!(filtered.len(), 0);
+    }
+
+    #[test]
+    fn cv_needs_two_nodes_and_a_mean() {
+        let env = Environment::new(UNIX_EPOCH);
+        let query = "(file (sentence) @s) @f (group @f (cv :prosewords @s @v))";
+        let even = "One two three four five six seven eight nine ten. One two three four five six seven eight nine ten. One two three four five six seven eight nine ten.\n";
+        assert_eq!(number(&rows(query, even, &env)[0], "v"), Some(0.0));
+        let uneven = "One two. One two three four five six.\n";
+        assert_eq!(number(&rows(query, uneven, &env)[0], "v"), Some(0.5));
+        assert_eq!(
+            number(&rows(query, "Just one sentence.\n", &env)[0], "v"),
+            None
+        );
+    }
+
+    #[test]
+    fn filters_compare_against_group_keys() {
+        let query = "(row :table baseline :key ?w :value ?h) (file (sentence :prose (contains ?w)) @s) @f (group ?w ?h @f (rate @s @f @r (> (* ?h 10))))";
+        let with = |h: &str| {
+            let mut env = Environment::new(UNIX_EPOCH);
+            env.data.insert(
+                "baseline".to_owned(),
+                Table::Map(vec![("rather".to_owned(), h.to_owned())]),
+            );
+            rows(
+                query,
+                &five_hundred_words_three_rather_than_sentences(),
+                &env,
+            )
+            .len()
+        };
+        assert_eq!(with("0.02"), 1);
+        assert_eq!(with("1"), 0);
+        assert_eq!(with("n/a"), 0);
+        let error = read_error(
+            "(row :table baseline :key ?w :value ?h) (file (sentence :prose (contains ?w)) @s) @f (group ?w @f (rate @s @f @r (> ?h)))",
+        );
+        assert!(error.message().contains("?h"), "{}", error.message());
+    }
+
+    #[test]
+    fn words_match_whole_in_prose_and_record_their_range() {
+        let env = Environment::new(UNIX_EPOCH);
+        let found = rows(
+            "(sentence :prose (word \"delve\") @m) @s",
+            "Delve, delving and \"delve\".\n",
+            &env,
+        );
+        assert_eq!(found.len(), 1);
+        let spans = found[0].spans("m");
+        assert_eq!(spans.len(), 1);
+        assert_eq!(spans[0].1, 0..5);
+        assert_eq!(
+            rows("(sentence :prose (word \"delve\")) @s", "Delving.\n", &env).len(),
+            0
+        );
+        let mut env = Environment::new(UNIX_EPOCH);
+        env.data.insert(
+            "baseline".to_owned(),
+            Table::Map(vec![("tapestry".to_owned(), "0.01".to_owned())]),
+        );
+        let found = rows(
+            "(row :table baseline :key ?w :value ?h) (file (sentence :prose (word ?w) @m) @s) @f (group ?w ?h @f (count @s @n))",
+            "A rich Tapestry. No. A tapestry again.\n",
+            &env,
+        );
+        assert_eq!(number(&found[0], "n"), Some(2.0));
+        assert_eq!(found[0].spans("m").len(), 2);
+    }
+
+    #[test]
+    fn words_read_only_prose_and_bound_variables() {
+        let error = read_error("(sentence :text (word \"x\")) @s");
+        assert!(error.message().contains(":prose"), "{}", error.message());
+        let error = read_error("(sentence :prose (word ?w)) @s");
+        assert!(error.message().contains("?w"), "{}", error.message());
+    }
+
+    #[test]
+    fn pattern_aggregates_count_matches_below_the_group_node() {
+        let env = Environment::new(UNIX_EPOCH);
+        let mut text = String::from("I don\u{2019}t know. We can't. Fine.\n\n## Next\n\n");
+        for _ in 0..2000 {
+            text.push_str("It isn't so. ");
+        }
+        text.push('\n');
+        let query = "(file) @f (group @f (count (sentence :prose /(?<c>\\b\\w+n't\\b)/) @n) (sum :prosewords (sentence) @w) (cv :prosewords (paragraph) @v) (rate (sentence :prose /(?<c>n't)/) @f @r))";
+        let found = rows(query, &text, &env);
+        assert_eq!(found.len(), 1);
+        assert_eq!(number(&found[0], "n"), Some(2002.0));
+        assert_eq!(number(&found[0], "w"), Some(8008.0));
+        assert!(number(&found[0], "v").is_some_and(|v| v > 0.9));
+        let rate = number(&found[0], "r").unwrap_or_default();
+        assert!((rate - 2002.0 * 1000.0 / 8009.0).abs() < 1e-9, "{rate}");
+    }
+
+    #[test]
+    fn let_derives_values_from_earlier_outputs() {
+        let env = Environment::new(UNIX_EPOCH);
+        let text = "We can't. They won't stop. Tea is fine.\n";
+        let query = "(file) @f (group @f (count (sentence :prose /(?<c>n't)/) @n) (sum :prosewords (sentence) @w) (let @r (* 1000 (/ @n @w)) (> 100)) (let @h (/ @r 2)))";
+        let found = rows(query, text, &env);
+        assert_eq!(found.len(), 1);
+        let rate = number(&found[0], "r").unwrap_or_default();
+        assert!((rate - 2000.0 / 10.0).abs() < 1e-9, "{rate}");
+        assert_eq!(number(&found[0], "h"), Some(rate / 2.0));
+        let strict = query.replace("(> 100)", "(> 300)");
+        assert_eq!(rows(&strict, text, &env).len(), 0);
+        let mut env = Environment::new(UNIX_EPOCH);
+        env.params.insert("most".to_owned(), Value::Number(1.0));
+        let found = rows(
+            "(file) @f (group @f (count (sentence) @n) (let @m (- @n $most) (>= @n)))",
+            text,
+            &env,
+        );
+        assert_eq!(found.len(), 0);
+    }
+
+    #[test]
+    fn defined_keys_bind_a_measure_to_a_name() {
+        let env = Environment::new(UNIX_EPOCH);
+        let found = rows(
+            "(define :variety (mattr :prose 3)) (paragraph :variety (> 0) @m) @p",
+            "A b a c.\n",
+            &env,
+        );
+        let Some(&Value::Number(m)) = found[0].value("m") else {
+            panic!("{:?}", found[0].value("m"));
+        };
+        assert!((m - 5.0 / 6.0).abs() < 1e-12, "{m}");
+        let found = rows("(paragraph :prosewords (> 0) @w) @p", "A b a c.\n", &env);
+        assert_eq!(found[0].value("w"), Some(&Value::Number(4.0)));
+        let mut env = Environment::new(UNIX_EPOCH);
+        env.params.insert("window".to_owned(), Value::Number(2.0));
+        let text = "# One two\n\nThree four. Five six.\n\nToo short.\n";
+        let found = rows(
+            "(define :variety (mattr :prose $window)) (file :variety (>= 1)) @f (group @f (min :variety (paragraph) @m))",
+            text,
+            &env,
+        );
+        assert_eq!(number(&found[0], "m"), Some(1.0));
+        let found = rows(
+            "(define :variety (mattr :prose 50)) (paragraph :variety (> 0)) @p",
+            text,
+            &env,
+        );
+        assert_eq!(found.len(), 0);
+    }
+
+    #[test]
+    fn carry_compares_a_sentence_with_the_one_before() {
+        let env = Environment::new(UNIX_EPOCH);
+        let text = "The cache holds keys. Keys expire hourly.\n\n## Later\n\nExpire them.\n";
+        let found = rows("(sentence :carry (>= 0) @c :prose /./ @p) @s", text, &env);
+        let carried: Vec<(String, f64)> = found
+            .iter()
+            .filter_map(|row| Some((row.value("p")?.to_string(), number(row, "c")?)))
+            .collect();
+        assert_eq!(
+            carried,
+            [
+                ("Keys expire hourly.".to_owned(), 1.0 / 3.0),
+                ("Expire them.".to_owned(), 1.0),
+            ]
+        );
+        let query = "(define :cohesion (carry \"stopwords\")) (sentence :cohesion (>= 0.5)) @s";
+        let mut env = Environment::new(UNIX_EPOCH);
+        env.data.insert(
+            "stopwords".to_owned(),
+            Table::List(vec!["The".to_owned(), "hourly".to_owned()]),
+        );
+        assert_eq!(rows(query, text, &env).len(), 2);
+        assert_eq!(rows("(sentence :carry (>= 0.5)) @s", text, &env).len(), 1);
+        let read = Query::read(query, &Schema::core(), None).unwrap();
+        let missing = read.run(&prose_corpus(text), &Environment::new(UNIX_EPOCH));
+        assert!(
+            matches!(&missing, Err(RunError::MissingTable(t)) if t == "stopwords"),
+            "{missing:?}"
+        );
+    }
+
+    #[test]
+    fn gap_counts_sentences_back_to_a_word() {
+        let env = Environment::new(UNIX_EPOCH);
+        let mut sentences: Vec<String> = (0..20).map(|i| format!("Filler {i}.")).collect();
+        sentences[3] = "The ledger grows.".to_owned();
+        sentences[19] = "Its Ledger’s size returns.".to_owned();
+        let text = sentences.join(" ") + "\n";
+        let query = "(sentence :prose /\\b(?<w>[a-z]{4,})\\b/ :prose (gap ?w @d) @m) @s";
+        let found = rows(&query.replace("[a-z]", "[A-Za-z]"), &text, &env);
+        let gaps: Vec<(String, f64)> = found
+            .iter()
+            .filter_map(|row| Some((row.vars.get("w")?.clone(), number(row, "d")?)))
+            .filter(|(w, _)| w != "Filler")
+            .collect();
+        assert_eq!(gaps, [("Ledger".to_owned(), 16.0)]);
+        assert_eq!(
+            found.iter().filter(|r| !r.spans("m").is_empty()).count(),
+            found.len()
+        );
+        let median = rows(
+            "(file (sentence :prose /\\b(?<w>Filler)\\b/ :prose (gap ?w @d)) @s) @f (group @f (median @d @g))",
+            &text,
+            &env,
+        );
+        assert_eq!(number(&median[0], "g"), Some(1.0));
+    }
+
+    #[test]
+    fn group_forms_reject_what_they_cannot_read() {
+        for (query, want) in [
+            (
+                "(file) @f (group @f (count (sentence) @s @n))",
+                ") closing (count",
+            ),
+            (
+                "(file) @f (group @f (count (paragraph (sentence) @s) @n))",
+                "captures nothing",
+            ),
+            ("(file) @f (group (count (sentence) @n))", "node keys"),
+            ("(file) @f (group @f (sum (sentence) @n))", ":key"),
+            (
+                "(file) @f (group @f (count (sentence :prose (word ?w)) @n))",
+                "?w",
+            ),
+            (
+                "(file) @f (group @f (let @r (/ @n 2)) (count (sentence) @n))",
+                "@n",
+            ),
+            ("(file :path ?p) @f (group @f (let @r ?p))", "?p"),
+            ("(paragraph :prose (gap ?w @d)) @p", "sentence"),
+            ("(file :mattr-50 (> 0.7)) @f", ":mattr-50"),
+            ("(define :words (mattr :prose 5)) (file) @f", "schema"),
+            ("(define :v (mattr :prose 0)) (file) @f", "positive"),
+            ("(define :v (ttr :prose 5)) (file) @f", "unknown measure"),
+            (
+                "(define :v (carry \"s\")) (paragraph :v (> 0)) @p",
+                "no key :v",
+            ),
+        ] {
+            let error = read_error(query);
+            assert!(
+                error.message().contains(want),
+                "{query}: {}",
+                error.message()
+            );
+        }
+        let read = |q: &str| Query::read(q, &Schema::core(), None).unwrap();
+        assert!(read("(file) @f (group @f (count (sentence) @n))").prose());
+        assert!(read("(define :variety (mattr :prose 50)) (file :variety (> 0.7)) @f").prose());
+        assert!(read("(file) @f (group @f (count (sentence :carry (< 0.1)) @n))").file_local());
+    }
+
+    #[test]
+    fn rate_divides_by_a_group_key() {
+        let error = read_error("(file (sentence) @s) @f (group (rate @s @f @r))");
+        assert!(error.message().contains("@f"), "{}", error.message());
+        let error = read_error("(file :path ?p (sentence) @s) (group ?p (rate ?p @s @r))");
+        assert!(error.message().contains("?p"), "{}", error.message());
+        let query = Query::read(
+            "(file (item) @m) @f (group @f (rate @m @f @r))",
+            &Schema::core(),
+            None,
+        )
+        .unwrap();
+        assert!(query.prose());
+    }
+}
+
+#[test]
+fn queries_say_whether_they_match_file_by_file() {
+    let local = |query: &str| {
+        Query::read(query, &Schema::core(), None)
+            .unwrap()
+            .file_local()
+    };
+    for query in [
+        "(file (paragraph) @p) @f",
+        "(row :table t :value ?v) (file (paragraph :text (contains ?v)) @p) @f (group @f (count @p @n))",
+    ] {
+        assert!(local(query), "{query}");
+    }
+    for query in [
+        "(paragraph) @p",
+        "(file (paragraph) @p) @f (group (count @p @n))",
+        "(file :path ?f (paragraph :norm ?t) @p) (file :path (after ?f) (paragraph :norm ?t) @q)",
+    ] {
+        assert!(!local(query), "{query}");
     }
 }

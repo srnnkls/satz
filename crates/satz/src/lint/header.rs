@@ -10,6 +10,10 @@ use crate::query::{Table, Value};
 pub(super) struct Header {
     /// Param defaults of every rule in the module.
     pub(super) params: BTreeMap<String, Value>,
+    /// Param defaults of single rules, over those of every rule.
+    pub(super) rule_params: BTreeMap<String, BTreeMap<String, Value>>,
+    /// Whether the module's rules run only when enabled.
+    pub(super) default_off: bool,
     /// Data tables of every rule in the module.
     pub(super) data: BTreeMap<String, Table>,
     meta: BTreeMap<String, Meta>,
@@ -48,7 +52,8 @@ impl Header {
         for (key, value) in pairs {
             match key {
                 "description" => {}
-                "params" => header.params = params(value)?,
+                "default" => header.default_off = default_off(&value)?,
+                "params" => (header.params, header.rule_params) = params(value)?,
                 "data" => header.data = data(value)?,
                 _ if meta_keys.contains(key) => {
                     let meta = meta(key, value)?;
@@ -58,6 +63,15 @@ impl Header {
             }
         }
         Ok(header)
+    }
+
+    /// The params of rule `id`: those of every rule, its own over them.
+    pub(super) fn params_for(&self, id: &str) -> BTreeMap<String, Value> {
+        let mut params = self.params.clone();
+        if let Some(own) = self.rule_params.get(id) {
+            params.extend(own.iter().map(|(k, v)| (k.clone(), v.clone())));
+        }
+        params
     }
 
     /// The raw meta values of rule `id`: a key's value when it is a scalar,
@@ -76,19 +90,69 @@ impl Header {
     }
 }
 
-fn params(value: Yaml<'_>) -> Result<BTreeMap<String, Value>, Fault> {
-    entries(value, "params")?
-        .into_iter()
-        .map(|(key, value)| match value {
-            Yaml::Scalar {
-                number: Some(n), ..
-            } => Ok((key.to_owned(), Value::Number(n))),
-            Yaml::Scalar { text, .. } => Ok((key.to_owned(), Value::Text(text.to_owned()))),
-            _ => Err(Fault::Invalid(format!(
-                "param {key} must be a number, string or boolean"
-            ))),
-        })
-        .collect()
+/// The module's params: scalars for every rule, and tables of scalars by
+/// rule id.
+#[expect(
+    clippy::type_complexity,
+    reason = "the pair is the header's two param fields, assigned together"
+)]
+fn params(
+    value: Yaml<'_>,
+) -> Result<
+    (
+        BTreeMap<String, Value>,
+        BTreeMap<String, BTreeMap<String, Value>>,
+    ),
+    Fault,
+> {
+    let mut shared = BTreeMap::new();
+    let mut by_rule = BTreeMap::new();
+    for (key, value) in entries(value, "params")? {
+        match value {
+            Yaml::Map(pairs) => {
+                let own = pairs
+                    .into_iter()
+                    .map(|(param, value)| {
+                        scalar(&value)
+                            .map(|value| (param.to_owned(), value))
+                            .ok_or_else(|| {
+                                Fault::Invalid(format!(
+                                    "param {key}.{param} must be a number, string or boolean"
+                                ))
+                            })
+                    })
+                    .collect::<Result<_, Fault>>()?;
+                by_rule.insert(key.to_owned(), own);
+            }
+            value => {
+                let value = scalar(&value).ok_or_else(|| {
+                    Fault::Invalid(format!(
+                        "param {key} must be a number, string, boolean or a table by rule"
+                    ))
+                })?;
+                shared.insert(key.to_owned(), value);
+            }
+        }
+    }
+    Ok((shared, by_rule))
+}
+
+fn scalar(value: &Yaml<'_>) -> Option<Value> {
+    match value {
+        Yaml::Scalar {
+            number: Some(n), ..
+        } => Some(Value::Number(*n)),
+        Yaml::Scalar { text, .. } => Some(Value::Text((*text).to_owned())),
+        _ => None,
+    }
+}
+
+fn default_off(value: &Yaml<'_>) -> Result<bool, Fault> {
+    match value.text() {
+        Some("off") => Ok(true),
+        Some("on") => Ok(false),
+        _ => Err(Fault::Invalid("default must be on or off".to_owned())),
+    }
 }
 
 fn data(value: Yaml<'_>) -> Result<BTreeMap<String, Table>, Fault> {
@@ -229,6 +293,17 @@ mod tests {
     }
 
     #[test]
+    fn params_by_rule_layer_over_shared_ones() {
+        let header =
+            read("default: off\nparams:\n  min-words: 300\n  rather-than: {max: 0.268}\n").unwrap();
+        assert!(header.default_off);
+        let own = header.params_for("rather-than");
+        assert_eq!(own["max"], Value::Number(0.268));
+        assert_eq!(own["min-words"], Value::Number(300.0));
+        assert!(!header.params_for("other").contains_key("max"));
+    }
+
+    #[test]
     fn data_keeps_empty_tables_and_their_shape() {
         let header = read("data:\n  outdated: {}\n  banned: [usage, setup]\n").unwrap();
         assert_eq!(header.data["outdated"], Table::Map(Vec::new()));
@@ -254,6 +329,11 @@ mod tests {
             Fault::UnknownKey("owner".to_owned())
         );
         assert!(matches!(read("params: [1]\n"), Err(Fault::Invalid(_))));
+        assert!(matches!(
+            read("params:\n  r: {m: [1]}\n"),
+            Err(Fault::Invalid(_))
+        ));
+        assert!(matches!(read("default: maybe\n"), Err(Fault::Invalid(_))));
         assert!(matches!(read("data:\n  t: x\n"), Err(Fault::Invalid(_))));
         assert!(matches!(read("stage: [a]\n"), Err(Fault::Invalid(_))));
     }

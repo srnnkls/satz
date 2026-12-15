@@ -24,6 +24,19 @@ pub(crate) struct Predicate {
     clauses: Vec<Query>,
 }
 
+impl Predicate {
+    /// Whether a clause reads what matches `test`, as [`Query::reaches`]
+    /// does.
+    pub(super) fn reaches(&self, test: &impl Fn(&Pattern) -> bool) -> bool {
+        self.clauses.iter().any(|clause| clause.reaches(test))
+    }
+
+    /// Whether a clause reads what only prose trees hold.
+    pub(super) fn reads_prose(&self) -> bool {
+        self.clauses.iter().any(Query::prose)
+    }
+}
+
 /// The node type of a predicate's facts.
 pub(super) fn fact_kind(name: &str) -> String {
     format!("define:{name}")
@@ -151,7 +164,9 @@ pub(super) fn facts(
         let mut grown = facts.clone();
         for predicate in predicates {
             for clause in &predicate.clauses {
-                for row in clause.run_over(tree, environment, data.as_ref())? {
+                for row in
+                    clause.run_over(view::View::new(tree, data.as_ref()), tree, environment)?
+                {
                     let tuple: Option<Vec<String>> = predicate
                         .params
                         .iter()

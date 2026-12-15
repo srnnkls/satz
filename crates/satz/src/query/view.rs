@@ -93,13 +93,35 @@ impl<'t> View<'t> {
             }
             _ => view.push(root, None, true),
         }
-        for at in (0..view.entries.len()).rev() {
-            view.entries[at].end = view.entries[at]
+        view.close();
+        view
+    }
+
+    /// The view of the subtree of `file`, a child of `tree`'s corpus root,
+    /// under that root, with the data tree's rows after it.
+    pub(super) fn within(tree: &'t Tree, file: NodeRef<'t>, data: Option<&'t Tree>) -> Self {
+        let mut view = Self {
+            entries: Vec::new(),
+            by_id: HashMap::new(),
+        };
+        let root = tree.root();
+        let corpus = view.add(root.node(), Some(root.id()), None, false);
+        view.push(file, Some(corpus), true);
+        if let Some(holder) = data.and_then(|data| data.root().child(0)) {
+            view.push(holder, Some(corpus), false);
+        }
+        view.close();
+        view
+    }
+
+    /// Sets where each node's subtree ends.
+    fn close(&mut self) {
+        for at in (0..self.entries.len()).rev() {
+            self.entries[at].end = self.entries[at]
                 .children
                 .last()
-                .map_or(at + 1, |&child| view.entries[child].end);
+                .map_or(at + 1, |&child| self.entries[child].end);
         }
-        view
     }
 
     fn add(

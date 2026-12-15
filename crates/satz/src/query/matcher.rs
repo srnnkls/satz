@@ -3,16 +3,20 @@
 //! Document order, memos and relation caches live here, per run; the tree
 //! is only read.
 
+use std::cell::{OnceCell, RefCell};
 use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::ops::Range;
 use std::rc::Rc;
 use std::time::UNIX_EPOCH;
 
+use super::metric::Metric;
 use super::pattern::{
-    Chain, Check, Measure, Negation, Pattern, Quant, Relate, RelationKind, Similarity, Submatch,
-    Test,
+    Attr, Chain, Check, Measure, Negation, Pattern, Quant, Relate, RelationKind, Similarity,
+    Submatch, Test,
 };
 use super::view::View;
-use super::{Attribute, Environment, Query, RunError};
+use super::{Attribute, Environment, Query, RunError, Table};
+use crate::prose::{STOPWORDS, content_words, find_word, mattr, tokens};
 use crate::similarity::{Embedding, EmbeddingError, Shingles, lowercase, words};
 
 /// How many joined bindings a run may produce.
@@ -24,6 +28,9 @@ pub(super) const MAX_BINDINGS: usize = 100_000;
 pub(super) struct Binding<'q> {
     pub(super) captures: BTreeMap<&'q str, Vec<usize>>,
     pub(super) vars: BTreeMap<String, String>,
+    /// The node and source range of the match behind each value capture
+    /// on `:prose`, by capture name.
+    pub(super) spans: BTreeMap<&'q str, Vec<(usize, Range<usize>)>>,
     unequal: Vec<Constraint<'q>>,
 }
 
@@ -56,10 +63,21 @@ struct Constraint<'q> {
     name: &'q str,
     value: String,
     relate: &'q Relate,
+    /// The node whose value is constrained, and the value capture that
+    /// records where a `(word …)` matched in it.
+    at: usize,
+    capture: Option<&'q str>,
 }
 
 /// Bindings of one node to one pattern, shared between memo and callers.
 type Matches<'q> = Rc<[Binding<'q>]>;
+
+/// A file's sentences in document order, and the sentences each word
+/// stands in, by their order.
+struct Sentences {
+    at: Vec<usize>,
+    words: HashMap<String, Vec<usize>>,
+}
 
 pub(super) struct Matcher<'q, 't> {
     pub(super) query: &'q Query,
@@ -72,6 +90,11 @@ pub(super) struct Matcher<'q, 't> {
     incoming: Option<HashMap<usize, Vec<usize>>>,
     shingles: HashMap<String, Rc<Shingles>>,
     vectors: HashMap<String, Option<Rc<Embedding>>>,
+    /// The sentences of each file, by the file's position.
+    sentences: RefCell<HashMap<usize, Rc<Sentences>>>,
+    stopwords: OnceCell<BTreeSet<String>>,
+    /// The stopwords of the data tables defined keys read, by table.
+    tables: RefCell<HashMap<String, Rc<BTreeSet<String>>>>,
     pub(super) failure: Option<RunError>,
     produced: usize,
 }
@@ -93,6 +116,9 @@ impl<'q, 't> Matcher<'q, 't> {
             incoming: None,
             shingles: HashMap::new(),
             vectors: HashMap::new(),
+            sentences: RefCell::new(HashMap::new()),
+            stopwords: OnceCell::new(),
+            tables: RefCell::new(HashMap::new()),
             failure: None,
             produced: 0,
         }
@@ -243,6 +269,27 @@ impl<'q, 't> Matcher<'q, 't> {
         Some(near)
     }
 
+    /// The nodes below `root` that `pattern` may match, in document order.
+    pub(super) fn below(&self, pattern: &Pattern, root: usize) -> Vec<usize> {
+        let end = self.view.entries[root].end;
+        let Some(kinds) = pattern.kinds() else {
+            return (root + 1..end).collect();
+        };
+        let mut found: Vec<usize> = kinds
+            .iter()
+            .flat_map(|kind| {
+                let all = self.kinds.get(kind).map_or(&[][..], Vec::as_slice);
+                let from = all.partition_point(|&at| at <= root);
+                let to = all.partition_point(|&at| at < end);
+                all[from..to].iter().copied()
+            })
+            .collect();
+        if kinds.len() > 1 {
+            found.sort_unstable();
+        }
+        found
+    }
+
     pub(super) fn matches(&mut self, pattern: &'q Pattern, at: usize) -> Result<bool, RunError> {
         Ok(!self.at(pattern, at)?.is_empty())
     }
@@ -271,10 +318,11 @@ impl<'q, 't> Matcher<'q, 't> {
         if !entry.matchable || pattern.kind.as_ref().is_some_and(|k| *k != entry.node.kind) {
             return Ok(Vec::new());
         }
-        let Some(seed) = self.seed(pattern, at) else {
-            return Ok(Vec::new());
-        };
-        let mut results = vec![(seed, None)];
+        let mut results: Vec<(Binding<'q>, Option<usize>)> = self
+            .seeds(pattern, at)
+            .into_iter()
+            .map(|seed| (seed, None))
+            .collect();
         for chain in &pattern.chains {
             let matched = self.chain(chain, at)?;
             let optional = chain.optional();
@@ -342,49 +390,118 @@ impl<'q, 't> Matcher<'q, 't> {
             .collect())
     }
 
-    /// The binding of a pattern's attributes at node `at`, or `None` when one
-    /// fails.
-    fn seed(&mut self, pattern: &'q Pattern, at: usize) -> Option<Binding<'q>> {
-        let mut seed = Binding::default();
+    /// The bindings of a pattern's attributes at node `at`: one per match
+    /// of each regexp with named groups, none when an attribute fails.
+    fn seeds(&mut self, pattern: &'q Pattern, at: usize) -> Vec<Binding<'q>> {
+        let mut seeds = vec![Binding::default()];
         for attr in &pattern.attrs {
-            let mut bound = match &attr.check {
-                Check::Groups { regex, groups } => {
-                    let text = if attr.key == "matches" {
-                        Some(self.view.node(at).text.clone())
-                    } else {
-                        self.value(at, &attr.key)
-                    }?;
-                    Binding::bound(submatches(regex, groups, &text)?)
+            let candidates = self.attr_bindings(attr, at);
+            let mut next = Vec::with_capacity(seeds.len() * candidates.len());
+            for seed in &seeds {
+                for candidate in &candidates {
+                    next.extend(self.unify(seed, candidate));
                 }
-                Check::Test { test, negate } => {
-                    if self.test(&attr.key, test, at) == *negate {
-                        return None;
-                    }
-                    Binding::default()
-                }
-                Check::Bind(var) => {
-                    let value = self.value(at, &attr.key)?;
-                    Binding::bound(BTreeMap::from([(var.clone(), value)]))
-                }
-                Check::Constrain { var, relate } => {
-                    let value = self.value(at, &attr.key)?;
-                    Binding {
-                        unequal: vec![Constraint {
-                            name: var,
-                            value,
-                            relate,
-                        }],
-                        ..Binding::default()
-                    }
-                }
-            };
-            if let Some((name, _)) = &attr.capture {
-                let value = self.value(at, &attr.key).unwrap_or_default();
-                bound.vars.insert(format!("@{name}"), value);
             }
-            seed = self.unify(&seed, &bound)?;
+            seeds = next;
+            if seeds.is_empty() {
+                break;
+            }
         }
-        Some(seed)
+        seeds
+    }
+
+    /// The bindings of one attribute at node `at`.
+    fn attr_bindings(&mut self, attr: &'q Attr, at: usize) -> Vec<Binding<'q>> {
+        let mut bound = match &attr.check {
+            Check::Groups { regex, groups } => {
+                let text = if attr.key == "matches" {
+                    Some(self.view.node(at).text.clone())
+                } else {
+                    self.value(at, &attr.key)
+                };
+                let Some(text) = text else {
+                    return Vec::new();
+                };
+                regex
+                    .captures_iter(&text)
+                    .filter_map(|found| {
+                        let mut binding = Binding::bound(submatches(&found, groups)?);
+                        if let Some(whole) = found.get(0) {
+                            self.record(&mut binding, attr, at, whole.range());
+                        }
+                        Some(binding)
+                    })
+                    .collect()
+            }
+            Check::Test { test, negate } => {
+                if self.test(&attr.key, test, at) == *negate {
+                    return Vec::new();
+                }
+                let mut binding = Binding::default();
+                let text = self.value(at, &attr.key).unwrap_or_default();
+                let found = match (test, negate) {
+                    (Test::Regex(regex), false) => regex.find(&text).map(|found| found.range()),
+                    (Test::Word(word), false) => find_word(&text, word),
+                    _ => None,
+                };
+                if let Some(range) = found {
+                    self.record(&mut binding, attr, at, range);
+                }
+                vec![binding]
+            }
+            Check::Bind(var) => {
+                let Some(value) = self.value(at, &attr.key) else {
+                    return Vec::new();
+                };
+                vec![Binding::bound(BTreeMap::from([(var.clone(), value)]))]
+            }
+            Check::Constrain { var, relate } => {
+                let Some(value) = self.value(at, &attr.key) else {
+                    return Vec::new();
+                };
+                let capture = attr
+                    .capture
+                    .as_ref()
+                    .filter(|_| attr.key == "prose")
+                    .map(|(name, _)| name.as_str());
+                vec![Binding {
+                    unequal: vec![Constraint {
+                        name: var,
+                        value,
+                        relate,
+                        at,
+                        capture,
+                    }],
+                    ..Binding::default()
+                }]
+            }
+        };
+        if let Some((name, _)) = &attr.capture {
+            let value = self.value(at, &attr.key).unwrap_or_default();
+            for binding in &mut bound {
+                binding.vars.insert(format!("@{name}"), value.clone());
+            }
+        }
+        bound
+    }
+
+    /// Records the source range of a match at prose bytes `range` of node
+    /// `at` under the attribute's value capture.
+    fn record(&self, binding: &mut Binding<'q>, attr: &'q Attr, at: usize, range: Range<usize>) {
+        let Some((name, _)) = &attr.capture else {
+            return;
+        };
+        if attr.key != "prose" {
+            return;
+        }
+        if let Some(source) = self.prose_source(at, range) {
+            binding.spans.insert(name.as_str(), vec![(at, source)]);
+        }
+    }
+
+    /// The source range of prose bytes `range` of node `at`.
+    fn prose_source(&self, at: usize, range: Range<usize>) -> Option<Range<usize>> {
+        self.view.node(at).prose.as_ref()?.source(range)
     }
 
     fn descendants(&self, at: usize, direct: bool) -> Vec<usize> {
@@ -549,6 +666,7 @@ impl<'q, 't> Matcher<'q, 't> {
         let unequal: Vec<Constraint<'q>> =
             b.unequal.iter().chain(&other.unequal).cloned().collect();
         let mut scores = Vec::new();
+        let mut worded = Vec::new();
         for c in &unequal {
             if let Relate::Compare(comparison, expr) = c.relate {
                 let number = |name: &str| vars.get(name).and_then(|v| v.parse::<f64>().ok());
@@ -572,15 +690,30 @@ impl<'q, 't> Matcher<'q, 't> {
             if let Some(name) = c.relate.score() {
                 scores.push((format!("@{name}"), score.to_string()));
             }
+            if let (Relate::Word | Relate::Gap(_), Some(capture)) = (c.relate, c.capture)
+                && let Some(range) = find_word(&c.value, value)
+                && let Some(source) = self.prose_source(c.at, range)
+            {
+                worded.push((capture, vec![(c.at, source)]));
+            }
         }
         vars.extend(scores);
         let mut captures = b.captures.clone();
         for (name, nodes) in &other.captures {
             captures.entry(name).or_default().extend(nodes);
         }
+        let mut spans = b.spans.clone();
+        for (name, ranges) in &other.spans {
+            spans
+                .entry(name)
+                .or_default()
+                .extend(ranges.iter().cloned());
+        }
+        spans.extend(worded);
         Some(Binding {
             captures,
             vars,
+            spans,
             unequal,
         })
     }
@@ -596,9 +729,144 @@ impl<'q, 't> Matcher<'q, 't> {
             Relate::Contains => lowercase(value).contains(&lowercase(bound)),
             Relate::Covers => bound == value || dotted_prefix(bound, value),
             Relate::Within => value == bound || dotted_prefix(value, bound),
+            Relate::Word => find_word(value, bound).is_some(),
+            Relate::Gap(_) => return self.gap(c.at, value, bound),
             Relate::Similarity(similarity) => return self.similar(similarity, value, bound),
         };
         holds.then_some(0.0)
+    }
+
+    /// How many sentences back from sentence `at`, whose prose is `prose`,
+    /// the file last holds `word`; `None` when `prose` lacks it or no
+    /// earlier sentence holds it.
+    fn gap(&self, at: usize, prose: &str, word: &str) -> Option<f64> {
+        find_word(prose, word)?;
+        let sentences = self.sentences_of(at)?;
+        let here = sentences.at.binary_search(&at).ok()?;
+        let simple = word.chars().all(|c| c.is_alphanumeric() || c == '_');
+        let before = if simple {
+            let order = sentences.words.get(&word.to_lowercase())?;
+            let i = order.partition_point(|&o| o < here);
+            *order.get(i.checked_sub(1)?)?
+        } else {
+            (0..here).rev().find(|&o| {
+                let node = self.view.node(sentences.at[o]);
+                node.prose
+                    .as_ref()
+                    .is_some_and(|p| find_word(p.text(), word).is_some())
+            })?
+        };
+        Some(f64::from(u32::try_from(here - before).ok()?))
+    }
+
+    /// The sentences of the file holding node `at`.
+    fn sentences_of(&self, at: usize) -> Option<Rc<Sentences>> {
+        let file = self
+            .view
+            .ancestors(at)
+            .find(|&a| self.view.kind(a) == "file")?;
+        if let Some(found) = self.sentences.borrow().get(&file) {
+            return Some(Rc::clone(found));
+        }
+        let end = self.view.entries[file].end;
+        let all = self.kinds.get("sentence").map_or(&[][..], Vec::as_slice);
+        let from = all.partition_point(|&s| s < file);
+        let to = all.partition_point(|&s| s < end);
+        let at: Vec<usize> = all[from..to].to_vec();
+        let mut words: HashMap<String, Vec<usize>> = HashMap::new();
+        for (order, &sentence) in at.iter().enumerate() {
+            let Some(prose) = &self.view.node(sentence).prose else {
+                continue;
+            };
+            for token in tokens(prose.text()) {
+                let parts = token.split('\'').filter(|p| p.len() < token.len());
+                for word in parts.map(str::to_owned).chain([token.clone()]) {
+                    let seen = words.entry(word).or_default();
+                    if seen.last() != Some(&order) {
+                        seen.push(order);
+                    }
+                }
+            }
+        }
+        let found = Rc::new(Sentences { at, words });
+        self.sentences.borrow_mut().insert(file, Rc::clone(&found));
+        Some(found)
+    }
+
+    /// The share of sentence `at`'s content words, outside `stopwords`,
+    /// that the sentence before it in its file holds; `None` for a file's
+    /// first sentence and for a sentence without content words.
+    fn carry(&self, at: usize, stopwords: &BTreeSet<String>) -> Option<f64> {
+        let sentences = self.sentences_of(at)?;
+        let here = sentences.at.binary_search(&at).ok()?;
+        let before = sentences.at[here.checked_sub(1)?];
+        let words = |at: usize| {
+            let prose = self.view.node(at).prose.as_ref();
+            content_words(prose.map_or("", |p| p.text()), stopwords)
+        };
+        let (current, previous) = (words(at), words(before));
+        if current.is_empty() {
+            return None;
+        }
+        let carried = current.intersection(&previous).count();
+        Some(ratio(carried, current.len()))
+    }
+
+    /// English function words, which `:carry` leaves out.
+    fn stopwords(&self) -> &BTreeSet<String> {
+        self.stopwords
+            .get_or_init(|| STOPWORDS.iter().map(|&w| w.to_owned()).collect())
+    }
+
+    /// The words of data table `name`: a list's values or a table's keys,
+    /// lowercased.
+    fn table_words(&self, name: &str) -> Rc<BTreeSet<String>> {
+        if let Some(words) = self.tables.borrow().get(name) {
+            return Rc::clone(words);
+        }
+        let words: BTreeSet<String> = match self.env.data.get(name) {
+            Some(Table::List(words)) => words.iter().map(|w| w.to_lowercase()).collect(),
+            Some(Table::Map(rows)) => rows.iter().map(|(w, _)| w.to_lowercase()).collect(),
+            None => BTreeSet::new(),
+        };
+        let words = Rc::new(words);
+        self.tables
+            .borrow_mut()
+            .insert(name.to_owned(), Rc::clone(&words));
+        words
+    }
+
+    /// The value at node `at` of the defined key whose metric is `metric`.
+    fn metric(&self, at: usize, metric: &Metric) -> Option<f64> {
+        let node = self.view.node(at);
+        match metric {
+            Metric::Mattr(window) => {
+                let window: usize = self.env.number(window).to_string().parse().ok()?;
+                if window == 0 || !node.attrs.contains_key("prosewords") {
+                    return None;
+                }
+                self.mattr(at, window)
+            }
+            Metric::Carry(table) if node.kind == "sentence" => {
+                self.carry(at, &self.table_words(table))
+            }
+            Metric::Carry(_) => None,
+        }
+    }
+
+    /// The moving-average type-token ratio of node `at`'s prose words over
+    /// `window`: its own prose, or that of the paragraphs, headings and
+    /// cells it holds.
+    fn mattr(&self, at: usize, window: usize) -> Option<f64> {
+        let words = match &self.view.node(at).prose {
+            Some(prose) => tokens(prose.text()),
+            None => (at + 1..self.view.entries[at].end)
+                .filter(|&d| matches!(self.view.kind(d), "paragraph" | "heading" | "cell"))
+                .filter_map(|d| self.view.node(d).prose.as_ref())
+                .flat_map(|prose| tokens(prose.text()))
+                .collect(),
+        };
+        mattr(&words, window)
     }
 
     fn similar(&mut self, similarity: &Similarity, a: &str, b: &str) -> Option<f64> {
@@ -800,6 +1068,11 @@ impl<'q, 't> Matcher<'q, 't> {
                 .to_string(),
             "norm" => lowercase(&node.text.split_whitespace().collect::<Vec<_>>().join(" ")),
             "node" => format!("{at:09}"),
+            "prose" => return node.prose.as_ref().map(|prose| prose.text().to_owned()),
+            "carry" if node.kind == "sentence" => self.carry(at, self.stopwords())?.to_string(),
+            _ if self.query.keys.contains_key(key) => {
+                self.metric(at, &self.query.keys[key])?.to_string()
+            }
             "position" => {
                 self.view
                     .ancestors(at)
@@ -880,6 +1153,7 @@ impl<'q, 't> Matcher<'q, 't> {
             Test::Equals(want) => {
                 self.qualified(at, key, &value, want) || equals(typed, &value, want)
             }
+            Test::Word(word) => find_word(&value, word).is_some(),
         }
     }
 
@@ -1014,17 +1288,20 @@ fn shared(left: &[Binding<'_>], right: &[Binding<'_>]) -> Vec<String> {
         .collect()
 }
 
+fn ratio(part: usize, whole: usize) -> f64 {
+    let float = |n: usize| f64::from(u32::try_from(n).unwrap_or(u32::MAX));
+    float(part) / float(whole)
+}
+
 fn dotted_prefix(text: &str, prefix: &str) -> bool {
     text.strip_prefix(prefix)
         .is_some_and(|rest| rest.starts_with('.'))
 }
 
 fn submatches(
-    regex: &regex::Regex,
+    found: &regex::Captures<'_>,
     groups: &[Submatch],
-    text: &str,
 ) -> Option<BTreeMap<String, String>> {
-    let found = regex.captures(text)?;
     let mut vars = BTreeMap::new();
     for group in groups {
         let value = found.name(&group.name).map_or("", |m| m.as_str());
@@ -1100,7 +1377,7 @@ fn date_seconds(value: &str) -> Option<f64> {
     if bytes.len() != 10 || bytes[4] != b'-' || bytes[7] != b'-' {
         return None;
     }
-    let field = |range: std::ops::Range<usize>| -> Option<i64> {
+    let field = |range: Range<usize>| -> Option<i64> {
         let digits = &value[range];
         digits
             .bytes()

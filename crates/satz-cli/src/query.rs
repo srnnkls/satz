@@ -65,16 +65,17 @@ struct Output {
 }
 
 pub(crate) fn run(args: &Args, config: &Source, out: &mut impl Write) -> Result<Status, Failure> {
-    let frontends = input::frontends()?;
     let mut spec = Spec::default();
     config::DEFAULT.clone_into(&mut spec.labels.inline);
-    spec.schema = frontends.schema().map_err(|error| Failure::chain(&error))?;
+    spec.schema = input::frontends(false)?
+        .schema()
+        .map_err(|error| Failure::chain(&error))?;
     let modules = Config::new(lint::layers()?, spec, Settings::default())
         .map_err(|error| Failure::chain(&error))?;
     let query = modules
         .query(&args.pattern, args.sort.as_deref())
         .map_err(|error| Failure::explain(&args.pattern, &error))?;
-    let trees = input::read(&args.paths, &frontends)?;
+    let trees = input::read(&args.paths, &input::frontends(query.prose())?)?;
     let mut environment = Environment::new(SystemTime::now());
     if query.is_semantic() {
         let dir = match &args.model {

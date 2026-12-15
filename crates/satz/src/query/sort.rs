@@ -68,6 +68,14 @@ impl SortKey {
         })
     }
 
+    /// The node key the sort reads.
+    pub(super) fn key(&self) -> Option<&str> {
+        match &self.by {
+            SortBy::Key(_, key) => Some(key),
+            _ => None,
+        }
+    }
+
     pub(super) fn var(&self) -> Option<&str> {
         match &self.by {
             SortBy::Var(var) => Some(var),

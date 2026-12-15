@@ -10,6 +10,8 @@ mod mapping;
 mod parse;
 #[cfg(test)]
 mod properties;
+#[cfg(all(test, feature = "prose"))]
+mod prose_tests;
 mod render;
 #[cfg(test)]
 mod testing;

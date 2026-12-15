@@ -20,19 +20,67 @@ use crate::failure::{self, Failure};
 
 const SKIPPED_DIRS: [&str; 3] = [".git", "node_modules", "vendor"];
 
-/// Markdown for `md`, plain text for named files no frontend claims.
-pub(crate) fn frontends() -> Result<Frontends, Failure> {
-    Frontends::new(
-        vec![Arc::new(Markdown::new()), Arc::new(Plain)],
-        Some("plain"),
-    )
-    .map_err(|error| Failure::chain(&error))
+/// A file read from disk or stdin, and the name of the frontend that
+/// claims it.
+pub(crate) struct File {
+    source: Arc<Source>,
+    frontend: String,
 }
 
-/// The trees of the files under `roots`, or under the current directory
-/// without roots, each file node carrying its `path`. A file that cannot be
-/// read is left out and reported on stderr.
+impl File {
+    /// `text` shown as `path`, read by the frontend `path` selects as a
+    /// named file.
+    pub(crate) fn named(path: &Path, text: String, frontends: &Frontends) -> Option<Self> {
+        let frontend = frontends.for_named(path)?.name().to_owned();
+        let source = Arc::new(Source::new(clean(path).to_string_lossy(), text));
+        Some(Self { source, frontend })
+    }
+
+    /// The path the file is shown as.
+    pub(crate) fn name(&self) -> &str {
+        self.source.name()
+    }
+}
+
+/// Markdown for `md`, plain text for named files no frontend claims; with
+/// `prose`, both read prose trees.
+pub(crate) fn frontends(prose: bool) -> Result<Frontends, Failure> {
+    let (markdown, plain) = if prose {
+        (Markdown::new().with_prose(), Plain::new().with_prose())
+    } else {
+        (Markdown::new(), Plain::new())
+    };
+    Frontends::new(vec![Arc::new(markdown), Arc::new(plain)], Some("plain"))
+        .map_err(|error| Failure::chain(&error))
+}
+
+/// The trees of the files under `roots`, as [`files`] and [`parse`] read
+/// them.
 pub(crate) fn read(roots: &[PathBuf], frontends: &Frontends) -> Result<Vec<Tree>, Failure> {
+    Ok(parse(&files(roots, frontends)?, frontends))
+}
+
+/// The trees of `files`, each parsed by the frontend of its name in
+/// `frontends`, each file node carrying its `path`.
+pub(crate) fn parse(files: &[File], frontends: &Frontends) -> Vec<Tree> {
+    files
+        .iter()
+        .filter_map(|file| {
+            let mut tree = frontends.by_name(&file.frontend)?.parse(&file.source);
+            let root = tree.root().id();
+            if let Some(node) = tree.node_mut(root) {
+                node.attrs
+                    .insert("path".to_owned(), file.source.name().to_owned());
+            }
+            Some(tree)
+        })
+        .collect()
+}
+
+/// The files under `roots`, or under the current directory without roots,
+/// that a frontend of `frontends` claims. A file that cannot be read is left
+/// out and reported on stderr.
+pub(crate) fn files(roots: &[PathBuf], frontends: &Frontends) -> Result<Vec<File>, Failure> {
     let roots = if roots.is_empty() {
         &[PathBuf::from(".")][..]
     } else {
@@ -50,21 +98,21 @@ pub(crate) fn read(roots: &[PathBuf], frontends: &Frontends) -> Result<Vec<Tree>
         return Err(Failure::new(missing.join("\nsatz: ")));
     }
     let mut seen = HashSet::new();
-    let mut trees = Vec::new();
+    let mut files = Vec::new();
     for root in roots {
-        for (path, frontend) in files(root, frontends) {
+        for (path, frontend) in claimed(root, frontends) {
             let identity = fs::canonicalize(&path).unwrap_or_else(|_| path.clone());
             if seen.insert(identity) {
-                trees.extend(parse(&path, frontend));
+                files.extend(load(&path, frontend));
             }
         }
     }
-    Ok(trees)
+    Ok(files)
 }
 
 /// The files `root` names: itself, or the claimed files below it in path
 /// order.
-fn files<'f>(root: &Path, frontends: &'f Frontends) -> Vec<(PathBuf, &'f dyn Frontend)> {
+fn claimed<'f>(root: &Path, frontends: &'f Frontends) -> Vec<(PathBuf, &'f dyn Frontend)> {
     if !root.is_dir() {
         return frontends
             .for_named(root)
@@ -98,7 +146,7 @@ fn files<'f>(root: &Path, frontends: &'f Frontends) -> Vec<(PathBuf, &'f dyn Fro
     found
 }
 
-fn parse(path: &Path, frontend: &dyn Frontend) -> Option<Tree> {
+fn load(path: &Path, frontend: &dyn Frontend) -> Option<File> {
     let display = path.to_string_lossy();
     let bytes = match fs::read(path) {
         Ok(bytes) => bytes,
@@ -107,13 +155,13 @@ fn parse(path: &Path, frontend: &dyn Frontend) -> Option<Tree> {
             return None;
         }
     };
-    let source = Source::new(display.as_ref(), String::from_utf8_lossy(&bytes));
-    let mut tree = frontend.parse(&Arc::new(source));
-    let root = tree.root().id();
-    if let Some(file) = tree.node_mut(root) {
-        file.attrs.insert("path".to_owned(), display.into_owned());
-    }
-    Some(tree)
+    Some(File {
+        source: Arc::new(Source::new(
+            display.as_ref(),
+            String::from_utf8_lossy(&bytes),
+        )),
+        frontend: frontend.name().to_owned(),
+    })
 }
 
 fn omitted(error: &ignore::Error) {

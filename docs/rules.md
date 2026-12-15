@@ -1,8 +1,10 @@
 # Std rules
 
-satz embeds four lint modules. Their rules run by default under
-[`satz lint`](lint.md); `[lint.config.<rule>]` in `satz.toml` sets their
-params and data, and `disable` turns them off.
+satz embeds four lint modules whose rules run by default under
+[`satz lint`](lint.md), and four opt-in modules: [`std/prose`](#prose) and `std/prose-semantic`
+on LLM prose patterns, [`std/cohesion`](#cohesion) on sentences that do not
+connect, and [`std/typeset`](#typeset) on typesetting conventions. `[lint.config.<rule>]` in `satz.toml` sets their params and data,
+`disable` turns rules off and `enable` turns opt-in ones on.
 
 | Module | Rules | Params and data |
 |---|---|---|
@@ -10,8 +12,12 @@ params and data, and `disable` turns them off.
 | `std/duplicates` | `duplicate-content` | `min-words` (12) |
 | `std/similarity` | `similar-content`, `semantic-content`; define `paragraph-at` | `min-words` (12), `similarity` (0), `containment` (0), `threshold` (0) |
 | `std/links` | `outdated-reference` | `outdated` table, empty |
+| `std/prose`, off by default | see [Prose](#prose) | `min-words` (300), a threshold per density rule |
+| `std/prose-semantic`, off by default | `exemplar-echo`, `recap-echo` | `threshold` per rule, `exemplars` table |
+| `std/cohesion`, off by default | see [Cohesion](#cohesion) | `min-words` (300), a threshold per rule |
+| `std/typeset`, off by default | see [Typeset](#typeset) | `caps-words` table |
 
-Every std rule reports a warning. The modules live in the crate's `std/`
+Every std rule reports a warning. None edits files. The modules live in the crate's `std/`
 directory as ordinary [modules](lint.md#modules), each rule with its Matches
 and Passes examples, which `satz lint test` runs.
 
@@ -150,3 +156,118 @@ EOF
 $ satz lint docs/models.md
 docs/models.md:3:6: warning [outdated-reference] "legacy-model" is marked outdated; use "current-model"
 ```
+
+## Prose
+
+`std/prose` flags the patterns of LLM prose that text alone shows, after
+the field guide on LLM speech tics. It is off by default. Turn it on with
+`--enable std/prose`, with `[lint] enable = ["std/prose"]` or rule by rule,
+by id. Its rules read [prose trees](query.md#prose), so code spans, markup
+and double-quoted text are no instance of a pattern.
+
+Presence rules report each instance, at the sentence or the match:
+
+| Rule | Pattern |
+|---|---|
+| `salience-flag` | a sentence opening "This matters" or "This is important" |
+| `importance-frame` | a heading or sentence framed "Why … matters" |
+| `signpost` | "here's the part", "here's what", "here's why", "the honest answer is" |
+| `recap-marker` | a sentence opening "In short", "In summary", "To sum up" or "TL;DR" |
+| `stock-validator` | "you're absolutely right", "great question" |
+| `cleft-antithesis` | "What matters is not X but Y" |
+| `fragment-antithesis` | a short fragment, then "Not Y." |
+| `countdown` | "No X. No Y. Just Z." |
+| `challenges-formula` | a sentence opening "Despite its …" that names challenges |
+
+Density rules judge a file by its rate per 1,000 prose words. They skip
+files shorter than `min-words`. A finding points at the file and lists every
+hit as a related location. Each default up to `overrep` is the 99th
+percentile of the rule's rate in pre-2022 human documents (Rust RFCs, Python
+PEPs, Go design documents, Kubernetes KEPs), taking the loosest of the four;
+together these rules flag 1–5% of those documents. The rules from
+`copula-avoidance` on were calibrated later on six sources of pre-2022 human
+documents (design documents, READMEs, blogs), at the loosest 99th percentile,
+2nd for `paragraph-rhythm`:
+
+| Rule | Counts | Default |
+|---|---|---|
+| `corrective-antithesis` | paragraphs with "It's not X. It's Y.", Appendix L patterns 1 to 4 of Paech et al., "Antislop" (ICLR 2026, CC BY 4.0) | `max` 5.17 |
+| `additive-antithesis` | paragraphs with "not X, but Y" or "not only X but also Y", Appendix L pattern 5 | `max` 3.18 |
+| `rather-than` | sentences with "rather than" or "instead of" | `max` 6.7 |
+| `postposed-negation` | sentences with "Y, not X" | `max` 5.17 |
+| `concessive-pivot` | sentences opening "While …," | `max` 2.98 |
+| `caveat-marker` | sentences with a word of the `caveats` table | `max` 12.73 |
+| `bullet-density` | list items | `max` 91.05 |
+| `em-dash` | sentences with an em dash | `max` 8.23 |
+| `tricolon` | lists of exactly three | `max` 3.26 |
+| `sentence-rhythm` | variation of sentence lengths, at least `min-sentences` (8) | `min` 0.4 |
+| `overrep` | each `baseline` word, in at least `min-count` (3) sentences | `ratio` 10 over its baseline rate |
+| `copula-avoidance` | sentences with "serves as", "stands as", "functions as" or "boasts" | `max` 1.75 |
+| `participle-tail` | sentences ending on an "-ing" gloss, as ", ensuring …" | `max` 1.53 |
+| `significance-claim` | sentences with a phrase of the `significance` table | `max` 0.6 |
+| `stock-vocabulary` | sentences with a word of the `stock-words` table | `max` 6.7 |
+| `abstract-verb` | sentences with "keeps", "leaves", "matters" or "belongs" | `max` 2.56 |
+| `paragraph-rhythm` | variation of paragraph lengths, at least `min-paragraphs` (6) | `min` 0.36 |
+
+`overrep` follows §3 of Paech et al.: it reports a word the file uses in
+more than `ratio` times as many sentences per 1,000 words as its `baseline`
+rate. The `baseline` table, a word and its occurrences per 1,000 words of
+human text, holds 60 words that LLMs over-use; a project sets its own:
+
+```toml
+[lint.config.overrep.baseline]
+delve = 0.002
+tapestry = 0.004
+```
+
+`std/prose-semantic` needs `[lint.semantic]`. Then `exemplar-echo` reports a
+sentence whose cosine similarity to a sentence of the `exemplars` table
+reaches `threshold` (0.8), and `recap-echo` a section's closing paragraph
+that close to an earlier paragraph of the section (0.85).
+
+These thresholds flag outliers among human documents. Text a model writes
+when told to sound human tends to score worse than the human text it
+imitates, yet stays inside the human range, so a single rule seldom flags it.
+A finding marks prose to revise, whoever wrote it.
+
+## Cohesion
+
+`std/cohesion` measures what each sentence carries over from the one before:
+a shared content word, or a term that returns before the reader forgets it.
+It is off by default; enable it with `--enable std/cohesion`. Every rule
+judges a whole file of at least `min-words` (300) prose words and reports at
+the file. The rules build on [`:carry`](query.md#prose), the share of a
+sentence's content words the previous sentence holds, across headings, and
+on `(gap …)` and `mattr`. Each default is the loosest 96.5th percentile, or
+3.5th for `weak-carry`, of six sources of pre-2022 human documents; each rule
+flags 0.4–1.3% of them.
+
+| Rule | Measures | Default |
+|---|---|---|
+| `disjoint-sentences` | share of sentences sharing no content word with the one before | `max` 0.84 |
+| `weak-carry` | mean `:carry` of the file's sentences | `min` 0.03 |
+| `term-drift` | median number of sentences before a word of six or more letters returns | `max` 15 |
+| `word-variety` | moving-average type-token ratio over `window` (50) words | `max` 0.87 |
+
+## Typeset
+
+`std/typeset` holds conventions of setting text in American English, after
+*The Chicago Manual of Style* and Bringhurst's *The Elements of Typographic
+Style*. A convention holds whoever writes, so every rule reports each
+instance; none is calibrated. Bold has no place in running text. Enable the
+module with `--enable std/typeset`.
+
+| Rule | Reports | Convention |
+|---|---|---|
+| `bold-emphasis` | bold in a sentence or a table's body | emphasis through phrasing, italics now and then (CMOS 7.50) |
+| `bold-run-in-head` | a paragraph or list item opening with a bold label | run-in heads in italics |
+| `stacked-emphasis` | bold and italics on one span | one emphasis at a time |
+| `long-emphasis` | emphasis over a sentence of four or more words, or across sentences | seldom as much as a sentence (CMOS 7.50) |
+| `caps-emphasis` | a word of the `caps-words` table in capitals | not capitals for emphasis (CMOS 7.48) |
+| `range-hyphen` | a hyphen in a range of numbers, dates and versions aside | an en dash for ranges |
+| `dash-substitute` | a spaced hyphen or a double hyphen between words | a closed em dash |
+| `spaced-em-dash` | an em dash with a space beside it | closed em dashes in American style |
+| `heading-period` | a heading that ends in a period | no period after a heading |
+| `stacked-marks` | `?!`, `!?`, `!!`, `??` | one mark |
+| `ellipsis` | three typed periods | `…` |
+

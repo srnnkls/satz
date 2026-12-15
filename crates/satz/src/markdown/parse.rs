@@ -21,6 +21,7 @@ use crate::tree::{Node, NodeId, Origin, Position, Source, Tree};
 pub struct Markdown {
     rules: Vec<Arc<dyn super::InlineRule>>,
     pub(super) parsers: Arc<Parsers>,
+    prose: bool,
 }
 
 /// The parsers of a frontend, which its documents keep for rendering.
@@ -61,7 +62,19 @@ impl Markdown {
         Self {
             rules: Vec::new(),
             parsers: Arc::new(Parsers::new(&[])),
+            prose: false,
         }
+    }
+
+    /// The frontend reading prose trees: every paragraph holds its
+    /// sentences, emphasis and strong spans are nodes, and paragraphs,
+    /// sentences, headings, cells, spans and links carry `:prose` and
+    /// `:prosewords`, which their containers sum.
+    #[cfg(feature = "prose")]
+    #[must_use]
+    pub fn with_prose(mut self) -> Self {
+        self.prose = true;
+        self
     }
 
     /// The frontend with `rule` registered after the rules it has: its
@@ -148,7 +161,13 @@ impl Frontend for Markdown {
             offset,
             nuls,
         };
-        for element in builder::build(&doc, true).children {
+        let built = builder::build(&doc, true, self.prose);
+        if let Some(words) = built.attrs.get("prosewords")
+            && let Some(file) = tree.node_mut(root)
+        {
+            file.attrs.insert("prosewords".to_owned(), words.clone());
+        }
+        for element in built.children {
             place.graft(&mut tree, root, element);
         }
         tree
@@ -339,6 +358,9 @@ impl Place<'_> {
         }
         node.text = element.text;
         node.position = position;
+        node.prose = element
+            .prose
+            .map(|prose| prose.map_source(|at| self.nuls.body(at) + self.offset));
         let Ok(id) = tree.append(parent, node) else {
             return;
         };
