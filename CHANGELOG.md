@@ -7,6 +7,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.3.0](https://github.com/srnnkls/satz/compare/v0.2.0...v0.3.0) - 2026-12-15
+
+### Features
+
+- *(lint)* [**breaking**] Lint prose with sentence trees, opt-in modules and cohesion rules ([#12](https://github.com/srnnkls/satz/pull/12))
+- *(sq)* [**breaking**] Compute text as values and plan edits against read sources ([#7](https://github.com/srnnkls/satz/pull/7))
+
+### Bug Fixes
+
+- *(markdown)* Parse directive containers in linear time ([#13](https://github.com/srnnkls/satz/pull/13))
+
+
 ## [0.2.0](https://github.com/srnnkls/satz/compare/v0.1.0...v0.2.0) - 2026-11-28
 
 ### Features
