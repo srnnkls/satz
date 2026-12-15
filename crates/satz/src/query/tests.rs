@@ -2887,8 +2887,12 @@ mod prose_aggregates {
             "A b a c.\n",
             &env,
         );
-        let m = number(&found[0], "m").unwrap_or_default();
+        let Some(&Value::Number(m)) = found[0].value("m") else {
+            panic!("{:?}", found[0].value("m"));
+        };
         assert!((m - 5.0 / 6.0).abs() < 1e-12, "{m}");
+        let found = rows("(paragraph :prosewords (> 0) @w) @p", "A b a c.\n", &env);
+        assert_eq!(found[0].value("w"), Some(&Value::Number(4.0)));
         let mut env = Environment::new(UNIX_EPOCH);
         env.params.insert("window".to_owned(), Value::Number(2.0));
         let text = "# One two\n\nThree four. Five six.\n\nToo short.\n";

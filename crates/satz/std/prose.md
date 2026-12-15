@@ -12,7 +12,13 @@ params:
   bullet-density: {max: 91.05}
   em-dash: {max: 8.23}
   tricolon: {max: 3.26}
+  copula-avoidance: {max: 1.75}
+  participle-tail: {max: 1.53}
+  significance-claim: {max: 0.6}
+  stock-vocabulary: {max: 6.7}
+  abstract-verb: {max: 2.56}
   sentence-rhythm: {min: 0.4, min-sentences: 8}
+  paragraph-rhythm: {min: 0.36, min-paragraphs: 6}
   overrep: {ratio: 10, min-count: 3}
 data:
   restart-stops: [when, then, but, and, yet, right, normal, true, sure, only, still, rarely, already, wrong, want, just, couldn, could, saw, started, remember, struggled, watched, goal, took, kept, reminded, time, have, acted, smiled, think, give, grab, gave, turn, justify]
@@ -21,6 +27,9 @@ data:
   after-stops: [with, even]
   additive-stops: [I]
   caveats: [may, might, perhaps, possibly, arguably, generally, typically, could potentially, tends to, it's worth noting, it is worth noting]
+  significance: [a testament to, plays a crucial role, plays a pivotal role, plays a vital role, plays a key role, plays a significant role, a pivotal moment, evolving landscape, indelible mark, deeply rooted, setting the stage for, sets the stage for, underscores the importance, highlights the importance, reflects broader, focal point, key turning point, enduring legacy, lasting impact]
+  stock-words: [additionally, boasts, bolstered, delve, delves, emphasizing, enduring, garner, intricate, intricacies, interplay, meticulously, pivotal, underscore, underscores, tapestry, testament, vibrant, fostering, highlighting, showcasing, showcases, dependable, multifaceted, prioritize, quietly]
+  abstract-verbs: [keeps, leaves, matters, belongs]
   baseline: {adaptable: 0.000633, beacon: 0.000915, burgeoning: 0.000352, camaraderie: 0.000774, clarion: 7.03e-05, complexities: 0.00331, corridors: 0.00204, coursing: 0.000211, crackled: 7.03e-05, crescendo: 0.000492, dappled: 7.03e-05, echoing: 0.00204, embodiment: 0.000915, fleeting: 0.00134, flicker: 0.0012, forefront: 0.000633, gestured: 0.000352, glimmer: 0.000915, grandeur: 0.0012, grapple: 0.000633, harrowing: 0.000492, illuminating: 0.000492, inclusivity: 0.000352, innovate: 0.00148, instilled: 0.000211, interplay: 0.00176, intricacies: 0.000774, intricate: 0.00162, intricately: 0.000211, kaleidoscope: 0.000211, labyrinthine: 0.000211, misstep: 7.03e-05, multifaceted: 0.000211, navigated: 0.000211, necessitates: 0.00148, newfound: 0.000633, normalcy: 0.000211, overstated: 7.03e-05, palpable: 0.00106, prioritize: 0.00345, prioritizes: 0.000774, pulsing: 0.000633, punctuated: 0.000774, reeling: 0.000774, reminder: 0.00753, reverberate: 7.03e-05, rustle: 0.000774, seep: 0.000352, seeped: 0.000352, skepticism: 0.00106, tirelessly: 0.000633, triumphs: 0.000633, underscores: 0.0148, unease: 0.000774, unfolds: 0.0012, unravel: 0.000633, unyielding: 0.000492, wafted: 0.000352, weaving: 0.000915, wove: 7.03e-05}
 ---
 
@@ -30,10 +39,11 @@ The patterns of the field guide on LLM speech tics that text alone shows.
 Presence rules report each instance of a phrase human writing rarely needs.
 Density rules judge patterns that are fine once and a tic in excess: a file
 of at least `min-words` prose words is measured by its rate per 1,000 prose
-words against `max`, or `min` for `sentence-rhythm`, thresholds calibrated
+words against `max`, or `min` for the rhythm rules, thresholds calibrated
 on human text. Each density finding points at its file and lists every hit
 as a related location. Typesetting conventions, such as bold in running text
-and hyphens in ranges, are std/typeset's.
+and hyphens in ranges, are std/typeset's; whether sentences connect is
+std/cohesion's.
 
 All rules read `:prose`, so code spans, markup and double-quoted text are
 left out: a pattern quoted as an example is no instance of it.
@@ -295,6 +305,29 @@ No setup. No config. Just results.
 It needs no setup and no config.
 ```
 
+## challenges-formula
+
+The "Despite its …, faces challenges" closing, after Wikipedia's Signs of AI
+writing.
+
+```sq
+(rule challenges-formula
+  :message "a \"despite …, challenges\" formula; state the specific problem"
+  (sentence :prose /(?i)^despite (?:its|their|these|this|the)\b.*\bchallenges?\b/) @s)
+```
+
+### Matches
+
+```md
+Despite its speed, the parser faces several challenges.
+```
+
+### Passes
+
+```md
+The parser is fast but leaks memory on deep nesting.
+```
+
 ## rather-than
 
 "Rather than" and "instead of", at most twice the rate of 2019 ACL papers
@@ -465,6 +498,136 @@ We tested red, green, and blue.
 We tested red, green, blue, and gold.
 ```
 
+## copula-avoidance
+
+"Serves as", "stands as", "boasts" and "functions as" in place of "is" or
+"has".
+
+```sq
+(rule copula-avoidance
+  :message "{@f.path} replaces \"is\" or \"has\" {@r.2} times per 1,000 words; at most {$max}"
+  :at @f :related @s
+  (file :prosewords (>= $min-words) (sentence :prose /(?i)\b(?:serves? as|stands? as|functions? as|boasts?)\b/) @s) @f
+  (group @f (rate @s @f @r (> $max))))
+```
+
+### Matches
+
+```md min-words=0 max=0
+The cache serves as a buffer.
+```
+
+### Passes
+
+```md min-words=0 max=0
+The cache is a buffer.
+```
+
+## participle-tail
+
+A sentence that ends on an "-ing" phrase glossing its own significance.
+
+```sq
+(rule participle-tail
+  :message "{@f.path} ends {@r.2} sentences per 1,000 words on an \"-ing\" gloss; at most {$max}"
+  :at @f :related @s
+  (file :prosewords (>= $min-words) (sentence :prose /(?i),\s+(?:highlighting|underscoring|emphasizing|reflecting|symbolizing|showcasing|ensuring|contributing to|fostering|cultivating|enhancing|encompassing|reinforcing|solidifying|paving the way)\b[^.;:]*[.!]?$/) @s) @f
+  (group @f (rate @s @f @r (> $max))))
+```
+
+### Matches
+
+```md min-words=0 max=0
+The parser caches every token, ensuring fast lookups.
+```
+
+### Passes
+
+```md min-words=0 max=0
+The parser caches every token, so lookups are fast.
+```
+
+## significance-claim
+
+Stock claims of importance from the `significance` table.
+
+```sq
+(rule significance-claim
+  :message "{@f.path} claims significance {@r.2} times per 1,000 words; at most {$max}"
+  :at @f :related @s
+  (row :table "significance" :value ?c)
+  (file :prosewords (>= $min-words) (sentence :prose (word ?c)) @s) @f
+  (group @f (rate @s @f @r (> $max))))
+```
+
+### Matches
+
+```md min-words=0 max=0
+The scheduler plays a pivotal role in the release.
+```
+
+### Passes
+
+```md min-words=0 max=0
+The scheduler orders the release steps.
+```
+
+## stock-vocabulary
+
+Sentences with a word of the `stock-words` table, the vocabulary Wikipedia's
+Signs of AI writing lists for 2023 to 2026 less words common in technical
+prose. Where `overrep` weighs each word against its own baseline, this rule
+counts the table as a whole.
+
+```sq
+(rule stock-vocabulary
+  :message "{@f.path} uses stock vocabulary in {@r.2} sentences per 1,000 words; at most {$max}"
+  :at @f :related @s
+  (row :table "stock-words" :value ?c)
+  (file :prosewords (>= $min-words) (sentence :prose (word ?c)) @s) @f
+  (group @f (rate @s @f @r (> $max))))
+```
+
+### Matches
+
+```md min-words=0 max=0
+The design delves into a rich tapestry of options.
+```
+
+### Passes
+
+```md min-words=0 max=0
+The design lists three options.
+```
+
+## abstract-verb
+
+Design prose that keeps, leaves, matters and belongs: "the type keeps the
+invariant", "this leaves the caller free", "what matters is", "the check
+belongs in the parser". Each verb stands in for a mechanism the sentence
+does not name.
+
+```sq
+(rule abstract-verb
+  :message "{@f.path} uses keeps, leaves, matters or belongs in {@r.2} sentences per 1,000 words; at most {$max}"
+  :at @f :related @s
+  (row :table "abstract-verbs" :value ?v)
+  (file :prosewords (>= $min-words) (sentence :prose (word ?v)) @s) @f
+  (group @f (rate @s @f @r (> $max))))
+```
+
+### Matches
+
+```md min-words=0 max=0
+The check belongs in the parser.
+```
+
+### Passes
+
+```md min-words=0 max=0
+The parser runs the check.
+```
+
 ## sentence-rhythm
 
 Sentence lengths that barely vary, as a coefficient of variation below
@@ -489,6 +652,36 @@ One two three four. One two three four. One two three four.
 
 ```md min-words=0 min-sentences=3
 One. One two three four five six seven. One two three.
+```
+
+## paragraph-rhythm
+
+Paragraph lengths that barely vary, as a coefficient of variation below
+`min` over at least `min-paragraphs` paragraphs: every paragraph the same
+size, whatever it has to say.
+
+```sq
+(rule paragraph-rhythm
+  :message "{@f.path} varies its paragraph lengths by {@v.2}; at least {$min}"
+  :at @f
+  (file :prosewords (>= $min-words) (paragraph) @p) @f
+  (group @f (count @p @n (>= $min-paragraphs)) (cv :prosewords @p @v (< $min))))
+```
+
+### Matches
+
+```md min-words=0 min=0.5 min-paragraphs=2
+The parser reads tokens from the stream.
+
+The writer emits nodes into the tree.
+```
+
+### Passes
+
+```md min-words=0 min=0.5 min-paragraphs=2
+The parser reads tokens.
+
+The writer emits nodes into the tree, one per token, and closes each subtree when the parser reports the end of a block, so that the tree always mirrors the input.
 ```
 
 ## overrep

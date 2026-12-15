@@ -187,9 +187,9 @@
 //! carry [`tree::Prose`], the text a reader reads mapped back to the source.
 //! [`query::Query::prose`] and [`lint::RuleMeta::prose`] say which queries
 //! and rules read them; a lint corpus takes the prose trees of its files
-//! through [`lint::Corpus::with_prose`], and the std modules `std/prose` and
-//! `std/prose-semantic` load, off until [`lint::Settings::enable`] names
-//! them.
+//! through [`lint::Corpus::with_prose`], and the std modules `std/prose`,
+//! `std/prose-semantic`, `std/cohesion` and `std/typeset` load, off until
+//! [`lint::Settings::enable`] names them.
 #![forbid(unsafe_code)]
 
 pub mod edit;

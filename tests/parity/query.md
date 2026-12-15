@@ -1026,13 +1026,13 @@ $ henia query --path docs '(section :lines (>= 3) @l) @s' --json
 ]
 ````
 
-satz prints the same.
+satz prints the same, except that a value captured from a numeric key is a number.
 
 ````scrut
 $ satz query --path docs '(section :lines (>= 3) @l) @s' --json
 [
   {
-    "l": "25",
+    "l": 25,
     "s": {
       "address": "docs/guide.md#guide",
       "attrs": {
@@ -1049,7 +1049,7 @@ $ satz query --path docs '(section :lines (>= 3) @l) @s' --json
     }
   },
   {
-    "l": "9",
+    "l": 9,
     "s": {
       "address": "docs/guide.md#install",
       "attrs": {
@@ -1066,7 +1066,7 @@ $ satz query --path docs '(section :lines (>= 3) @l) @s' --json
     }
   },
   {
-    "l": "6",
+    "l": 6,
     "s": {
       "address": "docs/guide.md#tables",
       "attrs": {
@@ -1083,7 +1083,7 @@ $ satz query --path docs '(section :lines (>= 3) @l) @s' --json
     }
   },
   {
-    "l": "4",
+    "l": 4,
     "s": {
       "address": "docs/guide.md#install-1",
       "attrs": {
@@ -1100,7 +1100,7 @@ $ satz query --path docs '(section :lines (>= 3) @l) @s' --json
     }
   },
   {
-    "l": "10",
+    "l": 10,
     "s": {
       "address": "docs/other.md#other",
       "attrs": {
@@ -1117,7 +1117,7 @@ $ satz query --path docs '(section :lines (>= 3) @l) @s' --json
     }
   },
   {
-    "l": "8",
+    "l": 8,
     "s": {
       "address": "docs/other.md#part",
       "attrs": {

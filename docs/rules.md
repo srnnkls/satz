@@ -1,9 +1,9 @@
 # Std rules
 
 satz embeds four lint modules whose rules run by default under
-[`satz lint`](lint.md), and three opt-in modules: [`std/prose`](#prose) and `std/prose-semantic`
-on LLM prose patterns, and [`std/typeset`](#typeset) on typesetting
-conventions. `[lint.config.<rule>]` in `satz.toml` sets their params and data,
+[`satz lint`](lint.md), and four opt-in modules: [`std/prose`](#prose) and `std/prose-semantic`
+on LLM prose patterns, [`std/cohesion`](#cohesion) on sentences that do not
+connect, and [`std/typeset`](#typeset) on typesetting conventions. `[lint.config.<rule>]` in `satz.toml` sets their params and data,
 `disable` turns rules off and `enable` turns opt-in ones on.
 
 | Module | Rules | Params and data |
@@ -14,6 +14,7 @@ conventions. `[lint.config.<rule>]` in `satz.toml` sets their params and data,
 | `std/links` | `outdated-reference` | `outdated` table, empty |
 | `std/prose`, off by default | see [Prose](#prose) | `min-words` (300), a threshold per density rule |
 | `std/prose-semantic`, off by default | `exemplar-echo`, `recap-echo` | `threshold` per rule, `exemplars` table |
+| `std/cohesion`, off by default | see [Cohesion](#cohesion) | `min-words` (300), a threshold per rule |
 | `std/typeset`, off by default | see [Typeset](#typeset) | `caps-words` table |
 
 Every std rule reports a warning. None edits files. The modules live in the crate's `std/`
@@ -176,13 +177,17 @@ Presence rules report each instance, at the sentence or the match:
 | `cleft-antithesis` | "What matters is not X but Y" |
 | `fragment-antithesis` | a short fragment, then "Not Y." |
 | `countdown` | "No X. No Y. Just Z." |
+| `challenges-formula` | a sentence opening "Despite its …" that names challenges |
 
 Density rules judge a file by its rate per 1,000 prose words. They skip
 files shorter than `min-words`. A finding points at the file and lists every
-hit as a related location. Each default is the 99th percentile of the
-rule's rate in pre-2022 human documents (Rust RFCs, Python PEPs, Go design
-documents, Kubernetes KEPs), taking the loosest of the four; together the
-rules flag 1–5% of those documents:
+hit as a related location. Each default up to `overrep` is the 99th
+percentile of the rule's rate in pre-2022 human documents (Rust RFCs, Python
+PEPs, Go design documents, Kubernetes KEPs), taking the loosest of the four;
+together these rules flag 1–5% of those documents. The rules from
+`copula-avoidance` on were calibrated later on six sources of pre-2022 human
+documents (design documents, READMEs, blogs), at the loosest 99th percentile,
+2nd for `paragraph-rhythm`:
 
 | Rule | Counts | Default |
 |---|---|---|
@@ -197,6 +202,12 @@ rules flag 1–5% of those documents:
 | `tricolon` | lists of exactly three | `max` 3.26 |
 | `sentence-rhythm` | variation of sentence lengths, at least `min-sentences` (8) | `min` 0.4 |
 | `overrep` | each `baseline` word, in at least `min-count` (3) sentences | `ratio` 10 over its baseline rate |
+| `copula-avoidance` | sentences with "serves as", "stands as", "functions as" or "boasts" | `max` 1.75 |
+| `participle-tail` | sentences ending on an "-ing" gloss, as ", ensuring …" | `max` 1.53 |
+| `significance-claim` | sentences with a phrase of the `significance` table | `max` 0.6 |
+| `stock-vocabulary` | sentences with a word of the `stock-words` table | `max` 6.7 |
+| `abstract-verb` | sentences with "keeps", "leaves", "matters" or "belongs" | `max` 2.56 |
+| `paragraph-rhythm` | variation of paragraph lengths, at least `min-paragraphs` (6) | `min` 0.36 |
 
 `overrep` follows §3 of Paech et al.: it reports a word the file uses in
 more than `ratio` times as many sentences per 1,000 words as its `baseline`
@@ -213,6 +224,30 @@ tapestry = 0.004
 sentence whose cosine similarity to a sentence of the `exemplars` table
 reaches `threshold` (0.8), and `recap-echo` a section's closing paragraph
 that close to an earlier paragraph of the section (0.85).
+
+These thresholds flag outliers among human documents. Text a model writes
+when told to sound human tends to score worse than the human text it
+imitates, yet stays inside the human range, so a single rule seldom flags it.
+A finding marks prose to revise, whoever wrote it.
+
+## Cohesion
+
+`std/cohesion` measures what each sentence carries over from the one before:
+a shared content word, or a term that returns before the reader forgets it.
+It is off by default; enable it with `--enable std/cohesion`. Every rule
+judges a whole file of at least `min-words` (300) prose words and reports at
+the file. The rules build on [`:carry`](query.md#prose), the share of a
+sentence's content words the previous sentence holds, across headings, and
+on `(gap …)` and `mattr`. Each default is the loosest 96.5th percentile, or
+3.5th for `weak-carry`, of six sources of pre-2022 human documents; each rule
+flags 0.4–1.3% of them.
+
+| Rule | Measures | Default |
+|---|---|---|
+| `disjoint-sentences` | share of sentences sharing no content word with the one before | `max` 0.84 |
+| `weak-carry` | mean `:carry` of the file's sentences | `min` 0.03 |
+| `term-drift` | median number of sentences before a word of six or more letters returns | `max` 15 |
+| `word-variety` | moving-average type-token ratio over `window` (50) words | `max` 0.87 |
 
 ## Typeset
 

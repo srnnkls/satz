@@ -637,6 +637,9 @@ impl<'s> Reader<'s> {
                     if capture.kind == Kind::Capture {
                         self.next();
                         self.value(&capture)?;
+                        if self.is_numeric(&attr.key) {
+                            self.numbers.insert(capture.text.clone());
+                        }
                         attr.capture = Some((capture.text, capture.pos));
                     }
                     pattern.attrs.push(attr);

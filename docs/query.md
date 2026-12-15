@@ -743,7 +743,7 @@ lines, and a first line longer than 80 characters is cut with `…`.
 - `--text` prints each node's whole text after its line.
 - `--json` prints rows keyed by capture; a node is an object of `address`,
   `type`, `attrs`, `lines` and `text`, and a value capture a string, or a
-  number for scores and the numeric aggregates.
+  number for numeric and defined keys, scores and the numeric aggregates.
 - `--count` prints the number of rows.
 - `--raw @name` prints, row by row, each value of a value capture or the
   source of each node of a node capture as written, each followed by a line
