@@ -73,6 +73,18 @@ fn unclosed_empty_directive_in_an_item() {
 }
 
 #[test]
+fn sibling_containers_parse_in_linear_time() {
+    let text = "Paragraph.\n\n::: tip\n\nTip.\n\n:::\n\n".repeat(64);
+    let tree = Markdown::new().parse(&Arc::new(Source::new("doc.md", text.as_str())));
+    let directives = tree
+        .root()
+        .children()
+        .filter(|n| n.node().kind == "directive")
+        .count();
+    assert_eq!(directives, 64);
+}
+
+#[test]
 fn edge_inputs_are_written_verbatim() {
     for text in [
         "- :::note\nb\n  :::\n",

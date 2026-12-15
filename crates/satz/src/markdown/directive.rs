@@ -466,17 +466,18 @@ impl DirectiveBlock {
             state.node = outer;
             (node, end)
         };
-        let saved = fault_count(state);
-        let (probe, boundary) = attempt(state, state.line_max);
-        discard(state, probe, saved);
-        let candidates = (start_line + 1..boundary).filter(|&l| {
+        let candidates = (start_line + 1..state.line_max).filter(|&l| {
             !state.is_empty(l)
                 && (0..4).contains(&state.line_indent(l))
                 && is_closer(state.get_line(l), opening.fence)
         });
         for candidate in candidates.collect::<Vec<_>>() {
             let saved = fault_count(state);
-            let (node, _) = attempt(state, candidate);
+            let (node, end) = attempt(state, candidate);
+            if end < candidate {
+                discard(state, node, saved);
+                break;
+            }
             if literal_open(state, node, candidate) {
                 discard(state, node, saved);
                 continue;
