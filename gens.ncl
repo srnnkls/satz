@@ -7,6 +7,11 @@ let loqui = import loqui in
   },
 }
 & loqui.common
+& {
+  license = {
+    terms = 'Mit { holder = "Sören Nikolaus", year = "2026" },
+  },
+}
 & loqui.rust
 & {
   cargo = {
@@ -14,13 +19,13 @@ let loqui = import loqui in
       repository = "https://github.com/srnnkls/satz",
     },
   },
-  ci.workflow.jobs.gate.strategy.matrix.os = ["ubuntu-latest"],
   mise.tasks."test:cargo" = {
     description = "Run the Cargo workspace's tests",
     depends = ["model"],
     run = "cargo test --workspace",
   },
-  license = {
-    terms = 'Mit { holder = "Sören Nikolaus", year = "2026" },
-  },
+}
+& loqui.ci
+& {
+  github-actions.workflow.jobs.gate.strategy.matrix.os = ["ubuntu-latest"],
 }
