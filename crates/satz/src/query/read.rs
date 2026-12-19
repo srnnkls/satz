@@ -835,7 +835,7 @@ impl<'s> Reader<'s> {
         let (value, negate, relate) = match name {
             "not" => (self.next(), true, None),
             ">" | ">=" | "<" | "<=" | "older" => return self.comparison(key, &form, name),
-            "+" | "-" | "*" | "/" => {
+            "+" | "-" | "*" | "/" | "min" | "max" => {
                 let expr = self.apply(&form)?;
                 return compared(key, &form, Comparison::Equal, expr);
             }
@@ -984,7 +984,7 @@ impl<'s> Reader<'s> {
     /// has just passed, up to its `)`.
     fn apply(&mut self, op: &Token) -> Result<Expr, ReadError> {
         let Some(kind) = Op::from_symbol(&op.text) else {
-            return Err(unexpected(op, "+, -, * or /"));
+            return Err(unexpected(op, "+, -, *, /, min or max"));
         };
         let mut args = Vec::new();
         while self.peek().kind != Kind::Close {
@@ -1256,7 +1256,7 @@ fn regexp(key: String, value: &Token, pattern: &str, negate: bool) -> Result<Att
 }
 
 /// The hint for an expression placeholder that does not read.
-const ARITHMETIC: &str = "compute with (+ ...), (- ...), (* ...) or (/ ...) over numbers, $params and ?variables, as in {(+ ?l 1)}";
+const ARITHMETIC: &str = "compute with (+ ...), (- ...), (* ...), (/ ...), (min ...) or (max ...) over numbers, $params and ?variables, as in {(+ ?l 1)}";
 
 /// The expression placeholder `source`, `(op operand…)`, and the `$params`
 /// it reads.

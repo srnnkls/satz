@@ -207,8 +207,10 @@ type such as a document set, through its schema; see the crate documentation.
 - Any numeric value takes `(> n)`, `(>= n)`, `(< n)` or `(<= n)`; a
   `YYYY-MM-DD` date takes `(older days)`, counted from now.
 - A comparison also takes a `?variable` or arithmetic over variables,
-  numbers and `$params`: `(+ a b …)`, `(- a b …)`, `(- a)`, `(* a b …)` and
-  `(/ a b …)`; dividing by 0 matches nothing.
+  numbers and `$params`: `(+ a b …)`, `(- a b …)`, `(- a)`, `(* a b …)`,
+  `(/ a b …)`, and `(min a b …)` and `(max a b …)`, the least and the
+  greatest; dividing by 0 matches nothing. A number may be negative: `-3`,
+  so `(max -3 (min 3 ?z))` clips `?z` to -3..3.
   Arithmetic alone compares equal: `:level (+ ?l 1)` is one level below `?l`,
   and `:words (> (* ?w 2))` more than twice `?w`. Values that are not numbers
   fail the comparison.
@@ -305,7 +307,7 @@ value    := "string" | word | number | range | /regexp/ | #"regexp" | ?variable
           | "(" ("near" | "overlap" | "similar") ?variable threshold capture? ")"
 comparison := ">" | ">=" | "<" | "<=" | "older"  ; older takes a number or $param
 expr     := number | $param | ?variable | arith
-arith    := "(" ("+" | "-" | "*" | "/") expr+ ")"
+arith    := "(" ("+" | "-" | "*" | "/" | "min" | "max") expr+ ")"
 item     := :key value capture? | pattern | ">" pattern | "."  ; captures the value
           | "(" "not" (pattern | relation) ")" | relation
 relation := "(" ("reaches" | "inbound" | "to" | "from") pattern ")"
@@ -321,7 +323,7 @@ aggregate := "(" "count" (@capture | ?variable | pattern) capture? filter? ")"
           | "(" "let" capture gexpr filter? ")"
 measure  := ":words" | ":lines" | ":chars" | ":prosewords" | ":carry" | :defined-key
 filter   := "(" (">" | ">=" | "<" | "<=") gexpr ")"
-gexpr    := number | $param | ?variable | @output | "(" ("+" | "-" | "*" | "/") gexpr+ ")"
+gexpr    := number | $param | ?variable | @output | "(" ("+" | "-" | "*" | "/" | "min" | "max") gexpr+ ")"
           ; variables: group keys; outputs: of earlier aggregates
 template := "text {placeholder} text"  ; "{(" always starts arith
 placeholder := (@capture ("." key)? | ?variable | $param | arith) ("|" name (":" text)?)*
@@ -504,7 +506,9 @@ $ satz query '(file :path ?f (paragraph) @p) (group ?f (count @p @n) (sum :words
   `(file) @f (group @f (count (sentence :prose /(?<c>\w+n't)/) @n) (sum :prosewords (sentence) @w))`.
 - `(let @r expr)` computes `@r` from numbers, `$params`, group keys and the
   outputs of the aggregates before it: `(let @r (* 1000 (/ @n @w)) (> $max))`.
-  Dividing by 0 or reading an unbound output leaves it unbound.
+  Dividing by 0 or reading an unbound output leaves it unbound. Inside an
+  expression, `min` and `max` compare numbers, not nodes:
+  `(let @z (max -3 (min 3 @r)))`.
 - A filter such as `(>= 3)`, `(< $min)` or `(> (* ?h $ratio))` drops the
   groups that fail it, and those whose result is unbound. Its variables are
   group keys and its outputs those of earlier aggregates; a value that is no

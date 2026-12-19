@@ -2880,6 +2880,31 @@ mod prose_aggregates {
     }
 
     #[test]
+    fn min_and_max_clip_a_derived_value() {
+        let text = "One. Two.\n";
+        let query =
+            "(file) @f (group @f (count (sentence) @n) (let @z (max -3 (min 3 (* $x @n 0.5)))))";
+        for (x, z) in [(7.2, 3.0), (-4.0, -3.0), (1.5, 1.5)] {
+            let mut env = Environment::new(UNIX_EPOCH);
+            env.params.insert("x".to_owned(), Value::Number(x));
+            let found = rows(query, text, &env);
+            assert_eq!(found[0].value("z"), Some(&Value::Number(z)), "{x}");
+        }
+        let env = Environment::new(UNIX_EPOCH);
+        let found = rows(
+            "(section :level ?a > (section :level (min (+ ?a 1) 2) @s))",
+            "# A\n\n## B\n\n### C\n",
+            &env,
+        );
+        assert_eq!(found.len(), 1);
+        let params = BTreeMap::new();
+        let clip = |x: f64| compute("(max -3 (min 3 ?x))", |_| Some(x), &params);
+        assert_eq!((clip(7.2), clip(-4.0)), (Some(3.0), Some(-3.0)));
+        let floor = compute("(- (max -0.5 ?x) 1)", |_| Some(-2.0), &params);
+        assert_eq!(floor, Some(-1.5));
+    }
+
+    #[test]
     fn defined_keys_bind_a_measure_to_a_name() {
         let env = Environment::new(UNIX_EPOCH);
         let found = rows(
