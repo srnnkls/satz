@@ -996,7 +996,7 @@ dependencies = [
 
 [[package]]
 name = "satz"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "markdown-it-rs",
  "model2vec-rs",
@@ -1010,7 +1010,7 @@ dependencies = [
 
 [[package]]
 name = "satz-cli"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "clap",
  "ignore",
