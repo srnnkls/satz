@@ -327,6 +327,8 @@ impl Expr {
                         Op::Subtract => acc - value,
                         Op::Multiply => acc * value,
                         Op::Divide => (value != 0.0).then(|| acc / value)?,
+                        Op::Min => acc.min(value),
+                        Op::Max => acc.max(value),
                     })
                 })
             }
@@ -340,6 +342,8 @@ pub(super) enum Op {
     Subtract,
     Multiply,
     Divide,
+    Min,
+    Max,
 }
 
 impl Op {
@@ -349,6 +353,8 @@ impl Op {
             "-" => Some(Self::Subtract),
             "*" => Some(Self::Multiply),
             "/" => Some(Self::Divide),
+            "min" => Some(Self::Min),
+            "max" => Some(Self::Max),
             _ => None,
         }
     }

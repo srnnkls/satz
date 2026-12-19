@@ -150,6 +150,9 @@ pub(super) fn lex(source: &str) -> Result<Vec<Token>, ReadError> {
                 tokens.push(Token::new(Kind::Symbol, &source[i..end], i));
                 i = end;
             }
+            b'-' if next.is_some_and(|n| n.is_ascii_digit()) => {
+                i = lex_number(source, i, &mut tokens);
+            }
             b'(' | b')' | b'[' | b']' | b'>' | b'?' | b'*' | b'+' | b'-' => {
                 let kind = match c {
                     b'(' => Kind::Open,
@@ -300,11 +303,11 @@ fn regex_string(source: &str, start: usize) -> Result<(String, usize), ReadError
         .with_hint("close the regexp with \", and write a quote inside it as \\\""))
 }
 
-/// Lexes the integer, float or range at `start`, returning the offset after
-/// it.
+/// Lexes the integer, float or range at `start`, a `-` sign included,
+/// returning the offset after it.
 fn lex_number(source: &str, start: usize, tokens: &mut Vec<Token>) -> usize {
     let src = source.as_bytes();
-    let end = digits_end(src, start);
+    let end = digits_end(src, start + usize::from(src[start] == b'-'));
     let lo = number(&source[start..end]);
     if src[end..].starts_with(b"..") {
         let range_end = digits_end(src, end + 2);
