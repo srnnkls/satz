@@ -27,6 +27,7 @@ let loqui = import loqui in
   },
 }
 & loqui.ci
+& loqui.git
 & {
   github-actions.workflow.jobs.gate.strategy.matrix.os = ["ubuntu-latest"],
 }
