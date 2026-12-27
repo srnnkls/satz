@@ -41,8 +41,11 @@ jobs:
         with:
           persist-credentials: false
       - uses: jdx/mise-action@3277a0f272901982804abc53abd93520db809be4 # v5.4.0
-      - run: "MISE_LOCKED=0 mise use -g github:srnnkls/gens@0.3.2"
+        with:
+          cache: "${{ runner.environment == 'github-hosted' }}"
+      - run: "MISE_LOCKED=0 mise use -g github:srnnkls/gens@0.4.7"
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        if: "runner.environment == 'github-hosted'"
       - run: "hk check --all"
     strategy:
       fail-fast: false
@@ -53,6 +56,7 @@ jobs:
     env:
       MISE_LOCKED: "1"
       MISE_LOCKED_SCOPES: project
+      CARGO_INCREMENTAL: "0"
   parity:
     runs-on: ubuntu-latest
     timeout-minutes: 30

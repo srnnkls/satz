@@ -1,6 +1,11 @@
 //! `satz.toml`: the `[lint]` table, read into [`Settings`] and the
 //! semantic model's directory.
 
+#![expect(
+    clippy::disallowed_methods,
+    reason = "adapter: reads satz.toml and finds the model"
+)]
+
 use std::collections::BTreeMap;
 use std::env;
 use std::fs;

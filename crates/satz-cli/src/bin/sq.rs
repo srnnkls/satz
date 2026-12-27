@@ -1,5 +1,11 @@
 //! The `sq` command: `satz query`, run by the `satz` binary installed beside it.
 #![forbid(unsafe_code)]
+#![expect(
+    clippy::disallowed_methods,
+    clippy::disallowed_types,
+    clippy::print_stderr,
+    reason = "adapter: starts satz"
+)]
 
 use std::io;
 use std::os::unix::process::CommandExt;

@@ -5,6 +5,12 @@
 //! file named on the command line goes through the fallback frontend when
 //! none claims it. Each file is read once, however the paths overlap.
 
+#![expect(
+    clippy::disallowed_methods,
+    clippy::print_stderr,
+    reason = "adapter: reads the files and warns of those it skips"
+)]
+
 use std::collections::HashSet;
 use std::fs;
 use std::path::{Component, Path, PathBuf};

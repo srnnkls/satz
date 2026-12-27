@@ -504,6 +504,7 @@ mod tests {
     }
 
     #[test]
+    #[expect(clippy::disallowed_methods, reason = "parses on several threads")]
     fn concurrent_parses_keep_their_own_problems() {
         let markdown = Markdown::new();
         std::thread::scope(|scope| {
