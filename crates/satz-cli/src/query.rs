@@ -1,6 +1,12 @@
 //! `satz query`: rows of a sq pattern over files, as a listing, whole node
 //! texts, JSON or a count.
 
+#![expect(
+    clippy::disallowed_methods,
+    clippy::print_stderr,
+    reason = "adapter: runs the query command"
+)]
+
 use std::collections::BTreeMap;
 use std::io::Write;
 use std::iter;

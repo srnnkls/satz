@@ -53,6 +53,11 @@ enum Status {
     Findings,
 }
 
+#[expect(
+    clippy::disallowed_methods,
+    clippy::print_stderr,
+    reason = "prints results and errors"
+)]
 fn main() -> ExitCode {
     let cli = Cli::parse();
     let mut out = io::stdout().lock();

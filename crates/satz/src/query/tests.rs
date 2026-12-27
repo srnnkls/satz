@@ -1772,6 +1772,7 @@ fn positions_and_lines_read_origins() {
 }
 
 #[test]
+#[expect(clippy::disallowed_methods, reason = "runs a query on two threads")]
 fn runs_share_one_tree_across_threads() {
     let c = fixture();
     let query =

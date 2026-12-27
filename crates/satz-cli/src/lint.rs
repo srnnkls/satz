@@ -6,6 +6,12 @@
 //! the project's is `.satz/lint` in the nearest directory holding `.git`, or
 //! else in the current directory.
 
+#![expect(
+    clippy::disallowed_methods,
+    clippy::print_stderr,
+    reason = "adapter: runs the lint command"
+)]
+
 use std::collections::{BTreeMap, BTreeSet};
 use std::env;
 use std::fmt;

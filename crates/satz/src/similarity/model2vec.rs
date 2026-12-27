@@ -86,6 +86,7 @@ mod tests {
 
     /// The pinned model, or none to skip a test; a run under `CI` or with
     /// `PARITY_MODEL` set needs it.
+    #[expect(clippy::disallowed_methods, reason = "finds the model on this machine")]
     fn pinned_model() -> Option<Model2Vec> {
         let required = env::var_os("PARITY_MODEL").is_some()
             || env::var_os("CI").is_some_and(|ci| !ci.is_empty() && ci != "false");

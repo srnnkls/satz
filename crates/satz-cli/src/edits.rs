@@ -1,5 +1,7 @@
 //! Edits on disk: applied in place, or shown as a unified diff.
 
+#![expect(clippy::disallowed_methods, reason = "adapter: rewrites files")]
+
 use std::fs;
 use std::io::{self, Write};
 use std::path::Path;

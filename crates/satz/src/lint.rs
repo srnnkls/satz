@@ -356,6 +356,10 @@ impl Layer {
     }
 }
 
+#[expect(
+    clippy::disallowed_methods,
+    reason = "adapter: reads a layer's module files"
+)]
 fn collect_markdown(
     root: &Path,
     dir: &Path,

@@ -69,6 +69,10 @@ fn layers_reject_duplicate_files() {
 }
 
 #[test]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "reads a layer from a temporary directory"
+)]
 fn read_dir_collects_markdown_with_relative_paths() {
     let dir = std::env::temp_dir().join(format!("satz-layer-{}", std::process::id()));
     std::fs::create_dir_all(dir.join("team")).unwrap();
