@@ -36,14 +36,14 @@ pub(crate) struct Token {
     /// For a regexp a define expands: each named group's binding, `?var`
     /// or `=value`.
     pub(super) groups: BTreeMap<String, String>,
-    /// For a string: the text offsets of its escaped characters.
-    escapes: Vec<usize>,
+    /// For a string: where its text sits in the source.
+    place: Place,
 }
 
 /// Where a string's text sits in the source.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub(crate) struct Place {
-    /// The source offset after the opening quote.
+    /// The source offset of the text's first byte.
     at: usize,
     /// The text offsets of escaped characters, each one source byte longer
     /// than its text.
@@ -72,16 +72,13 @@ impl Token {
             lo: 0.0,
             hi: 0.0,
             groups: BTreeMap::new(),
-            escapes: Vec::new(),
+            place: Place::default(),
         }
     }
 
     /// Where the text of a string token sits in the source.
     pub(crate) fn place(&self) -> Place {
-        Place {
-            at: self.pos + 1,
-            escapes: self.escapes.clone(),
-        }
+        self.place.clone()
     }
 
     pub(super) fn eof(pos: usize) -> Self {
@@ -203,10 +200,9 @@ pub(super) fn lex(source: &str) -> Result<Vec<Token>, ReadError> {
                 tokens.push(Token::new(Kind::Regex, text, i));
                 i = end;
             }
-            b'"' => {
-                let (text, escapes, end) = string(source, i)?;
-                let mut token = Token::new(Kind::String, text, i);
-                token.escapes = escapes;
+            b'"' | b'`' => {
+                let read = if c == b'"' { string } else { raw_string };
+                let (token, end) = read(source, i)?;
                 tokens.push(token);
                 i = end;
             }
@@ -226,15 +222,22 @@ pub(super) fn lex(source: &str) -> Result<Vec<Token>, ReadError> {
     Ok(tokens)
 }
 
-/// The string starting with the quote at `start`, the text offsets of its
-/// escaped characters, and the offset after its closing quote.
-fn string(source: &str, start: usize) -> Result<(String, Vec<usize>, usize), ReadError> {
+/// The string starting with the quote at `start`, and the offset after its
+/// closing quote.
+fn string(source: &str, start: usize) -> Result<(Token, usize), ReadError> {
     let mut text = String::new();
     let mut escaped_at = Vec::new();
     let mut chars = source[start + 1..].char_indices();
     while let Some((at, c)) = chars.next() {
         match c {
-            '"' => return Ok((text, escaped_at, start + 1 + at + 1)),
+            '"' => {
+                let mut token = Token::new(Kind::String, text, start);
+                token.place = Place {
+                    at: start + 1,
+                    escapes: escaped_at,
+                };
+                return Ok((token, start + 1 + at + 1));
+            }
             '\\' => {
                 escaped_at.push(text.len());
                 match chars.next() {
@@ -250,6 +253,39 @@ fn string(source: &str, start: usize) -> Result<(String, Vec<usize>, usize), Rea
     Err(ReadError::syntax(start, "unterminated string"))
 }
 
+/// The end of the run of backticks starting at `start`.
+fn backticks_end(src: &[u8], start: usize) -> usize {
+    start + src[start..].iter().take_while(|&&c| c == b'`').count()
+}
+
+/// The backtick string starting at `start`, and the offset after its closing
+/// run, which is as long as the opening one. As in a Markdown code span, text
+/// with a space at both ends loses one at each, unless it is all spaces.
+fn raw_string(source: &str, start: usize) -> Result<(Token, usize), ReadError> {
+    let src = source.as_bytes();
+    let open = backticks_end(src, start);
+    let mut close = open;
+    while let Some(at) = source[close..].find('`') {
+        close += at;
+        let end = backticks_end(src, close);
+        if end - close == open - start {
+            let text = &source[open..close];
+            let padded = text.starts_with(' ') && text.ends_with(' ');
+            let pad = usize::from(padded && text.bytes().any(|c| c != b' '));
+            let mut token = Token::new(Kind::String, &source[open + pad..close - pad], start);
+            token.place.at = open + pad;
+            return Ok((token, end));
+        }
+        close = end;
+    }
+    let hint = if open - start == 2 {
+        "close the string with ``, and write an empty string as \"\"".to_owned()
+    } else {
+        format!("close the string with {}", &source[start..open])
+    };
+    Err(ReadError::syntax(start, "unterminated string").with_hint(hint))
+}
+
 /// The error for the character at `at`, which starts no token.
 fn unexpected_char(source: &str, at: usize) -> ReadError {
     let found = source[at..]
@@ -259,7 +295,7 @@ fn unexpected_char(source: &str, at: usize) -> ReadError {
     let hint = if found == '\'' {
         "quote strings with \" inside the single-quoted shell argument"
     } else {
-        "patterns use ( ) [ ] > . ? * + - / @capture :key \"string\" /regexp/ #\"regexp\""
+        "patterns use ( ) [ ] > . ? * + - / @capture :key \"string\" `string` /regexp/ #\"regexp\""
     };
     ReadError::syntax(at, format!("unexpected {found:?}")).with_hint(hint)
 }

@@ -215,7 +215,14 @@ type such as a document set, through its schema; see the crate documentation.
   and `:words (> (* ?w 2))` more than twice `?w`. Values that are not numbers
   fail the comparison.
 - Other values compare exactly. Quote them with `"`, or leave single words
-  bare.
+  bare. Inside `"…"`, `\"` is a quote, `\\` a backslash, `\n` a line break and
+  `\t` a tab.
+- A string in backticks holds quotes and backslashes as written:
+  `` :text `say "hi"` ``. It ends at a run of as many backticks as opened it,
+  so a longer run holds shorter ones. As in a Markdown code span, one space
+  comes off each end when both have one, which lets the text start or end
+  with a backtick: ``` `` `a` `` ``` is `` `a` ``. Line breaks stay, and an
+  empty string is `""`.
 - A `/regexp/` matches any key, as in `:url /^https:/` or `:title /^Phase/`.
   `#"regexp"` is the same regexp quoted instead, so it holds `/` as is:
   `:url #"^https://example\.com/"`. Inside it, `\"` is a quote and every
@@ -299,10 +306,11 @@ form     := "(" "define" "(" name (?variable | @capture)* ")" pattern+ ")"
           | "(" "import" module ")"
 pattern  := "(" type item* ")" quant? capture?  ; captures the node
           | "[" pattern+ "]" quant? capture?  ; alternatives
-value    := "string" | word | number | range | /regexp/ | #"regexp" | ?variable
+string   := "text" | `text`  ; any equal runs of backticks
+value    := string | word | number | range | /regexp/ | #"regexp" | ?variable
           | $param | "(" "not" value ")" | "(" comparison expr ")" | arith
           | "(" ("after" | "before" | "contains" | "covers" | "within") ?variable ")"
-          | "(" "word" (?variable | "string") ")"  ; on :prose
+          | "(" "word" (?variable | string) ")"  ; on :prose
           | "(" "gap" ?variable capture? ")"  ; on a sentence's :prose
           | "(" ("near" | "overlap" | "similar") ?variable threshold capture? ")"
 comparison := ">" | ">=" | "<" | "<=" | "older"  ; older takes a number or $param
@@ -563,7 +571,7 @@ every node a capture holds, in every row:
   before it or end the file.
 - `(insert-before @c "template")` and `(insert-after @c "template")` insert
   the text where the node starts or ends. Line breaks are the template's
-  own: write `\n` in the string.
+  own: write `\n` in a `"…"` string, or break the line in either kind.
 
 A node spans its source from its first marker: a heading includes its `#`s,
 a list item its bullet.
