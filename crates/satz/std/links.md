@@ -13,7 +13,7 @@ appear in text, code spans or link destinations.
 
 ```sq
 (rule outdated-reference
-  :message "\"{@swap.key}\" is marked outdated; use \"{@swap.value}\""
+  :message `"{@swap.key}" is marked outdated; use "{@swap.value}"`
   :at @text
   :focus ?old
   (row :table "outdated" :key ?old) @swap

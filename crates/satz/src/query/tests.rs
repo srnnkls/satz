@@ -531,6 +531,18 @@ const READ_ERRORS: &[(&str, &str, &str, usize)] = &[
     ("(section . )", "anchor . needs a pattern after it", "", 11),
     ("(link :url /^https)", "unterminated /regexp/", "", 11),
     (
+        "(heading :text ``a`)",
+        "unterminated string",
+        "close the string with ``",
+        15,
+    ),
+    (
+        "(heading :text ``)",
+        "unterminated string",
+        "write an empty string as \"\"",
+        15,
+    ),
+    (
         "(heading :text ?t) (skill)",
         "a query of several patterns prints its captures",
         "",
@@ -2052,6 +2064,31 @@ fn division_follows_an_open_paren_and_hash_quotes_hold_slashes() {
     assert!(error.message().contains("unterminated"), "{error:?}");
 }
 
+#[test]
+fn backtick_strings_hold_their_text_as_written() {
+    for (string, text) in [
+        (r#"`"a" or "b"`"#, r#""a" or "b""#),
+        (r"`a\n\`", r"a\n\"),
+        ("`a``b`", "a``b"),
+        ("``a`b``", "a`b"),
+        ("`` `a` ``", "`a`"),
+        ("`  a  `", " a "),
+        ("` a`", " a"),
+        ("`  `", "  "),
+        ("`ä\n b`", "ä\n b"),
+    ] {
+        assert_eq!(
+            edited("# A\n", &format!("(heading) @h (replace @h {string})")),
+            format!("{text}\n"),
+            "{string}"
+        );
+    }
+    assert_eq!(
+        edited("# A\n", r#"(heading :text ?t) @h (replace @h `"{?t}"`)"#),
+        "\"A\"\n"
+    );
+}
+
 fn edited(text: &str, source: &str) -> String {
     let tree = files(&[("a.md", text)]);
     let query = Query::read(source, &Schema::core(), None).unwrap();
@@ -2595,6 +2632,20 @@ mod template_reading {
             let plain = error_of(&source.replace("PRE", "")).offset();
             let escaped = error_of(&source.replace("PRE", r"\n\t")).offset();
             assert_eq!(escaped, plain + 4, "{source}");
+        }
+    }
+
+    #[test]
+    fn template_errors_point_into_backtick_strings() {
+        for string in ["`{?l}`", "``a`{?l}``", "`` `{?l}` ``"] {
+            let query = format!(
+                "(heading :level ?l) @h (group @h (count @h @n)) (insert-after @h {string})"
+            );
+            assert_eq!(
+                read_error(&query).offset(),
+                query.find("{?l}").unwrap(),
+                "{query}"
+            );
         }
     }
 
