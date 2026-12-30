@@ -312,22 +312,23 @@ satz reports at the default:
 | Text | Files | Reported |
 |---|---|---|
 | Human design documents and manuals | 1,714 | 0.2% |
+| Repository documents from November 2022 or earlier | 250 | 0.4% |
 | Human pull request descriptions | 932 | 2.4% |
 | Human articles, stories and forum posts | 1,583 | 2.9% |
 | Pull request descriptions by Claude Opus 5 and later | 256 | 95% |
 | Essays by Claude Opus 5 and later | 434 | 96% |
 | Essays by GPT 5.6 to 6.2 | 532 | 80% |
 | Essays by Gemini 3.8 and 4 | 619 | 60% |
-| Technical documents by Claude Opus 5.5 and later | 33 | 58% |
+| Repository documents credited to Claude Opus 5 and later | 307 | 97% |
 
-The technical documents were written for this test by agents of a single Claude
-Code session, and 12 of the 33 repeat parts of published pages, so that row is a
-rough estimate.
+The repository documents are one Markdown file per public repository. The
+credited ones were added by a commit whose co-author line names Claude, so a
+person may have written or edited part of them.
 
 Among the human articles, short news items (7.8%) and fiction from Project
 Gutenberg (5.0%) are reported most. A higher `max` reports fewer human files
-and misses more AI text: at 45, 0.8% of the articles and 39% of the technical
-documents by Opus. A file under 300 words holds too few of the listed words
+and misses more AI text: at 45, 0.8% of the articles and 93% of the credited
+repository documents. A file under 300 words holds too few of the listed words
 for a stable score.
 
 A finding says that a file reads like AI text. It does not show who wrote it,

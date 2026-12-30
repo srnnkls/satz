@@ -52,6 +52,8 @@ The 33 documents were written for this test by eight agents started from one cod
 
 Copied human text lowers the score, so the 58% is more likely too low than too high for new documents. As a check on text from another setup, the rule was run on public Opus 5.5 answers (`asparius/dolci-instruct-sft-opus5.5`, up to 600 per category, 300 or more prose words): coding 78% of 127, chat 64% of 463, science 52% of 589, maths 52% of 542. These are answers and not documents, and there is no human side.
 
+A larger test on documents from 307 public repositories followed: 97% are reported, against 0.4% of 250 human ones (`repo_docs.md`).
+
 ## Limits
 
 - Files under 300 prose words are skipped. At 100 words the human 99th percentile nearly doubles. That leaves out 43% of the Opus 5.5 PRs, 50% of the Opus 5 PRs and 90% of the human PRs.
