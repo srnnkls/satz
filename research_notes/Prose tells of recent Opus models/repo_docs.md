@@ -34,7 +34,8 @@ The median score is 117 against -95, and the AUC is 0.997. By version at 20: Opu
 
 ## Limits
 
-- The two groups differ in age. A change in how people write between 2022 and 2026 would look the same as Claude's influence, and people may have picked up its wording. Uncredited documents from 2026 can't serve as a control, because nobody knows who wrote them.
+- The two groups also differ in form: layout and counts alone, without any words, separate them with an AUC of 0.973. `form_leaks.md` repeats the comparison with form held equal, and the score still separates them.
+- They differ in age as well. `form_leaks.md` finds no drift in human documents up to early 2025, and low scores in 2026 for projects that ban AI text.
 - A co-author line says that Claude took part. How much a person wrote or edited is unknown.
 - Many credited documents are design notes and reports for the project's own use. The check on file names above covers documents for readers.
 - Only repositories in the PR archive could be drawn, and 60 of the 562 could not be cloned.

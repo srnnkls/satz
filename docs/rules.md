@@ -331,6 +331,16 @@ and misses more AI text: at 45, 0.8% of the articles and 93% of the credited
 repository documents. A file under 300 words holds too few of the listed words
 for a stable score.
 
+The rule fits recent Claude models. Of the repository documents credited to
+older ones it reports 15% for Opus 4.5, 35% for Opus 4.6 and 73% for Opus 4.7,
+so a file without a finding may still be AI text.
+
+The score holds when form is taken out. Layout alone tells the credited
+documents from the older ones, but on plain sentences without lists, headings,
+code or emphasis the rule still reports 96% against 2.2%. Projects that ban AI
+text keep scoring like people in 2026: their median text is above 20 in 2 of
+25 projects, against 29 of 76 random projects without a ban.
+
 A finding says that a file reads like AI text. It does not show who wrote it,
 and it names no single phrase to fix. A project that wants other words sets
 its own table:
