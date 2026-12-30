@@ -6,7 +6,7 @@ The learned score of `learned_score.md` had not been tested on documentation, it
 
 40 human documents were drawn at random: Rust RFCs below number 3200, Go proposals, PEPs from before 2022, and manual pages of Python packages released in 2020 and 2021. A script turned each into a brief with title, headings, key terms, code names and length. Opus wrote a document from the brief and did not see the original. Its instructions did not mention style or the purpose. The limit of the score was set earlier, on human articles, fiction and papers.
 
-33 of the 40 were completed: about 28 by Opus 5.6 and 5 mostly by Opus 5.5, in eight working sessions. A safety filter stopped two of them without giving a reason, after two documents and one document. Their seven missing documents were not attempted again. All sessions ran inside a coding agent, so its instructions may shape the style.
+33 of the 40 were completed: 23 by Opus 5.6 and 10 mostly by Opus 5.5, in eight working sessions. A safety filter stopped two of them without giving a reason, after two documents and one document. Their seven missing documents were not attempted again. All sessions ran inside a coding agent, so its instructions may shape the style.
 
 In 12 of the 33, more than 10% of the text lies in runs of 8 or more words that also stand in the published original (up to 59%). These are mostly manual pages and PEPs that Opus knows by heart. The 10% line was set before the scores were compared.
 
