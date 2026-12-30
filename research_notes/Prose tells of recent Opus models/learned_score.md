@@ -88,9 +88,9 @@ One score per vendor, trained on up to 350 pairs in each of 11 genres, and one o
 
 ## Limits
 
-- No Opus-written technical documentation was available. Formal expository text (arXiv, XSum) is where the score is weakest, so documentation may be hard too.
+- Technical documentation and edited text were tested afterwards, see `doc_pairs.md`. Formal expository text (arXiv, XSum) stays the weakest genre.
 - Human PRs are from early 2025; some may contain undisclosed AI text, which would inflate the 3.1%.
-- Edited or mixed text was not tested.
+- Text that mixes human and AI passages was not tested.
 - Opus 5.6 rests on 40 PRs.
 
 Scripts: `scripts/learned_score/` (vendor test: `v_prs.py`, `v_data.py`, `v_fit.py`; `logo.py` holds data loading and expects the corpora of `scripts/rule_run/` plus the slop-detect parquet files).
