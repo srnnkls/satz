@@ -1,0 +1,68 @@
+# The std modules with every threshold opened, from 100 prose words. Corpus-wide rules are off: they compare files with each other.
+[lint]
+enable = ["std/prose", "std/cohesion", "std/typeset"]
+disable = ["duplicate-heading", "duplicate-content", "similar-content", "semantic-content", "outdated-reference"]
+[[lint.rules]]
+id = "file-words"
+query = "(file :prosewords (> 0) @n) @f"
+message = "{@n}"
+[lint.config.corrective-antithesis]
+max = -1
+min-words = 100
+[lint.config.additive-antithesis]
+max = -1
+min-words = 100
+[lint.config.rather-than]
+max = -1
+min-words = 100
+[lint.config.postposed-negation]
+max = -1
+min-words = 100
+[lint.config.concessive-pivot]
+max = -1
+min-words = 100
+[lint.config.caveat-marker]
+max = -1
+min-words = 100
+[lint.config.bullet-density]
+max = -1
+min-words = 100
+[lint.config.em-dash]
+max = -1
+min-words = 100
+[lint.config.tricolon]
+max = -1
+min-words = 100
+[lint.config.copula-avoidance]
+max = -1
+min-words = 100
+[lint.config.participle-tail]
+max = -1
+min-words = 100
+[lint.config.significance-claim]
+max = -1
+min-words = 100
+[lint.config.stock-vocabulary]
+max = -1
+min-words = 100
+[lint.config.abstract-verb]
+max = -1
+min-words = 100
+[lint.config.disjoint-sentences]
+max = -1
+min-words = 100
+[lint.config.term-drift]
+max = -1
+min-words = 100
+[lint.config.word-variety]
+max = -1
+min-words = 100
+[lint.config.sentence-rhythm]
+min = 99
+min-words = 100
+[lint.config.paragraph-rhythm]
+min = 99
+min-words = 100
+[lint.config.weak-carry]
+min = 99
+min-words = 100

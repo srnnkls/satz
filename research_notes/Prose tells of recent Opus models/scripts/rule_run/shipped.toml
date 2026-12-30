@@ -1,0 +1,8 @@
+# The std modules as shipped. Corpus-wide rules are off: they compare files with each other.
+[lint]
+enable = ["std/prose", "std/cohesion", "std/typeset"]
+disable = ["duplicate-heading", "duplicate-content", "similar-content", "semantic-content", "outdated-reference"]
+[[lint.rules]]
+id = "file-words"
+query = "(file :prosewords (> 0) @n) @f"
+message = "{@n}"

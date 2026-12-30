@@ -1,6 +1,6 @@
 # Opus prose tells change with every release
 
-The prose tells of recent Opus models are measurable, and each belongs to a version and a genre. Opus 5.5 and 5.6 have dropped the em dash and the stock words that our rules look for. Web articles by Opus 5.5 show high vocabulary variety, "rather than" and phrases built on "matters". Pull request (PR) descriptions by Opus 5, 5.5 and 5.6 show short verbs with inanimate subjects ("the gate holds"), absolutes ("nothing", "every") and ", so the …" clauses. A score that sums the PR habits catches 65–73% of those descriptions at a 1% false-positive rate in our own unpublished measurement, while the sample essays by Opus 5 and 5.5 score below the limit that human design documents would set. No source found compares technical documentation by Opus 4.5 or later with human documentation, and that is the text the linter reads. Of our 30 rules, one should be dropped, ten changed and one recalibrated. Seven can stay, and eleven have no evidence on these models.
+The prose tells of recent Opus models are measurable, and each belongs to a version and a genre. Opus 5.5 and 5.6 have dropped the em dash and the stock words that our rules look for. Web articles by Opus 5.5 show high vocabulary variety, "rather than" and phrases built on "matters". Pull request (PR) descriptions by Opus 5, 5.5 and 5.6 show short verbs with inanimate subjects ("the gate holds"), absolutes ("nothing", "every") and ", so the …" clauses. A score that sums the PR habits catches 65–73% of those descriptions at a 1% false-positive rate in our own unpublished measurement, while the sample essays by Opus 5 and 5.5 score below the limit that human design documents would set. No source found compares technical documentation by Opus 4.5 or later with human documentation, and that is the text the linter reads. From the literature, one of our 30 rules should be dropped, ten changed and one recalibrated, seven can stay and eleven have no evidence on these models. We then ran the rules on Opus text, which revises ten of those verdicts ([below](#what-our-own-rules-do-on-opus-text)).
 
 Grades used below: [peer] peer-reviewed, [pre] preprint, [vendor] a model maker or detector company, [ind] industry report or counts published by an open-source project, [own] our own unpublished measurement. Rates are per 1,000 words unless a unit is given.
 
@@ -13,7 +13,8 @@ Grades used below: [peer] peer-reviewed, [pre] preprint, [vendor] a model maker 
 | High vocabulary variety within a document is the best-supported single feature | Moderate. The Opus figures come from one industry data set with one prompt; the direction is peer-reviewed on other models |
 | Short verbs with inanimate subjects are a habit of the 5.x models | Moderate. Our PR counts, web article counts and a preprint on essays agree; documentation is untested |
 | A pooled score beats single rules within one genre and fails when moved to another | Moderate for PRs, weak elsewhere |
-| Most std/prose and std/cohesion rules have no direct test on Opus 4.5 or later | Solid as a statement about the sources found |
+| The std/cohesion measures separate Opus from human text better than most std/prose rules | Moderate. Our own run on PRs and paired articles agrees; each measure alone catches 0–7% at 1% false positives |
+| Most std/prose and std/cohesion rules have no published test on Opus 4.5 or later | Solid as a statement about the sources found |
 
 ## Technical documentation by Opus is unmeasured
 
@@ -105,7 +106,7 @@ For the linter, this argues for one summed score with a limit set per genre and 
 
 ## Rule-by-rule verdicts
 
-"No evidence" means that no source found measures the rule's pattern on Opus 4.5 or later. The verdicts concern detection and characterisation. A rule can still be good writing advice. Figures for "late-2026 Claude PRs" pool all Claude models.
+These verdicts rest on published sources and simple counts. The next section revises ten of them from a run of the rules themselves. "No evidence" means that no source found measures the rule's pattern on Opus 4.5 or later. The verdicts concern detection and characterisation. A rule can still be good writing advice. Figures for "late-2026 Claude PRs" pool all Claude models.
 
 | Rule | What it counts | Verdict | Reason | Grade |
 |---|---|---|---|---|
@@ -145,6 +146,37 @@ The limits themselves have a problem in short files. At `min-words` 300, one hit
 Two comments in `std/prose` are out of date. `rather-than` and `postposed-negation` are described as "at most twice" the 2019 human rate, but their limits of 6.7 and 5.17 are 50 and 105 times the rates they cite. `docs/rules.md` has the correct account, a 99th percentile of human documents.
 
 Three edits need no further data: drop `stock-vocabulary`, add a minimum hit count, and correct those comments. The other changes should wait for a run on paired documents. For `overrep` in web articles there is a starting list, the words at four times the human rate or more in Opus 4.6, 5 and 5.5 alike: practical, meaningful, genuine, reflects, builds, broader, consistently, signals, carries, manageable, modest, quietly ([Graphite](https://graphite.io/articles/ai-tells-opus-5-5-update/explorer/index.json) [ind]). A list for documentation has to come from our own corpus.
+
+## What our own rules do on Opus text
+
+We ran satz 0.3.3 on 680 PR descriptions by Opus 4.6 to 5.6 and 9,306 human ones, on 211 articles by Opus 5.5 paired with their human originals, on paired fiction and books, and on 810 essays by Opus 4.8, 5 and 5.5 ([notes and full tables](../research_notes/Prose%20tells%20of%20recent%20Opus%20models/rule_run.md) [own]). No Opus-written documentation was available, so the target genre is still untested.
+
+With shipped settings the rules barely tell Opus 5.5 from people. A density or cohesion rule flags 47% of its longer PR descriptions and 38% of human ones. In articles the shares are 69% and 45%. Human design documents, the genre our limits were set on, are flagged at 10%. On Opus 4.8 and 5 the shares are 93% and 84%, mostly because of `em-dash`. Only one human PR description in ten reaches `min-words`, so the density rules skip most text of that kind.
+
+The next table gives the AUC of each rule's value. At 0.5 a rule does not separate, and below 0.5 it points the wrong way. PRs are matched by length.
+
+| Rule | PR, Opus 5 | PR, Opus 5.5 | Articles, Opus 5.5 | Verdict from the literature | Revised verdict |
+|---|---|---|---|---|---|
+| `word-variety` | 0.80 | 0.72 | 0.69 | Keep | Keep. Weaker on 40 PRs of 5.6 (0.57) |
+| `weak-carry` | 0.80 | 0.72 | 0.67 | No evidence | Recalibrate, use in a pooled score |
+| `disjoint-sentences` | 0.61 | 0.69 | 0.70 | No evidence | Recalibrate, use in a pooled score |
+| `term-drift` | 0.64 | 0.68 | 0.73 | No evidence | Recalibrate by length, use in a pooled score |
+| `abstract-verb` | 0.64 | 0.66 | 0.59 | Change | Unchanged. The best single rule on 5.5: 23% caught at 1% FPR |
+| `postposed-negation` | 0.64 | 0.59 | 0.51 | Recalibrate | Unchanged, for PRs only |
+| `rather-than` | 0.78 | 0.49 | 0.60 | Change | Unchanged |
+| `em-dash` | 0.78 | 0.55 | no data | Keep | Unchanged |
+| `tricolon` | 0.53 | 0.60 | 0.56 | Keep | Unchanged, weak |
+| `sentence-rhythm` | 0.51 | 0.44 | 0.50 | Keep | Drop as a tell. In fiction it reverses (0.21) |
+| `additive-antithesis` | 0.49 | 0.48 | 0.47 | Keep | Drop as a tell |
+| `caveat-marker` | 0.41 | 0.40 | 0.47 | Change | Drop as a tell. Opus uses these words less than people |
+| `bullet-density` | 0.17 | 0.35 | 0.49 | No evidence | Drop as a tell. Human PRs hold more list items |
+| `concessive-pivot` | 0.50 | 0.49 | 0.44 | No evidence | Drop as a tell. In articles Opus is above its original in 1 pair and below in 23 |
+| `copula-avoidance` | 0.49 | 0.49 | 0.50 | No evidence | Drop as a tell. Almost absent from Opus text |
+| `participle-tail` | 0.48 | 0.48 | 0.51 | No evidence | Drop as a tell. Absent from the PRs |
+
+"Drop as a tell" means leaving the rule out of any score that is meant to recognise Opus. It can stay as writing advice. `stock-vocabulary` is confirmed as a drop (0.48–0.52), and `overrep` flagged no Opus file in any set. `paragraph-rhythm` stays open: it reads 0.71 in articles, but the two sides differ in layout, and it reverses in fiction. Among the presence rules only `signpost` fires often, in 20–28% of the essays and 3.6% of the articles by Opus 5.5 against 1.0% of the human ones. The essays have no human side.
+
+A logistic regression over the 20 rule values catches 73% of Opus 5 PRs and 38% of Opus 5.5 PRs at 1% FPR, on held-out folds. Trained on Opus 5.5 PRs and tested on articles it catches 13%, and in the other direction none. The density score of short verbs, absolutes and ", so the …" caught 65% of Opus 5.5 PRs, so that one feature carries more than the 20 existing rules together.
 
 ## New rules worth testing
 
@@ -192,7 +224,7 @@ The word list behind `stock-words` also needs a note. Our entries `dependable`, 
 
 ## What to measure next
 
-1. Run the linter itself on Opus text that already exists. Our research notes contain no such run. All rates above come from separate scripts, which mostly count words where our rules count sentences. Use the attributed PR bodies, the arXiv, Stack Overflow, Hacker News and Medium rows of [slop-detect-v6](https://huggingface.co/datasets/VoightKampffLabs/slop-detect-dataset-v6) (Opus 5.5, paired, median about 150 words, so below `min-words`), and Graphite's articles if its download folder opens. Include `word-variety`, `term-drift` and the 14 verbs.
+1. Add the density score as a rule and test it on the paired articles and essays, where only word counts exist so far. The run of the existing rules on Opus text is done (above). Graphite's articles remain, if its download folder opens.
 2. Build the paired corpus of technical documents. Take at least 150 human documents or sections from each of four registers (design proposals, reference or how-to documents, READMEs, technical blogs), 600 to 1,500 words each, pinned to a commit before 30 November 2022. Have a non-Claude model extract facts as fragments, and reject briefs that share six consecutive words with the source. Generate with Opus 4.8, 5, 5.5 and 5.6 through the API, without style advice or a system prompt, and leave the format free. Split by brief, with 25% for tuning and 75% held out.
 3. Add side arms of 50 briefs each: Claude Code as the harness, higher effort, and topics from after the training cutoff. Claude Code comes first, because the linted text is written there.
 4. Reset the limits on human documents by genre and length. A 99th percentile needs at least 1,000 documents. Around 300 pairs of 1,000 words are enough to see a doubling for rules that fire 0.3 times per 1,000 words or more. Rules under 0.1 should be pooled or judged by presence. An AUC between 0.45 and 0.55 on fewer than 300 pairs decides nothing.
