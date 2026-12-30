@@ -1,0 +1,1 @@
+d=${1%/}; o=sent2/$(echo ${d#text2/} | tr / _); ../target/release/satz query --json --path $d/ '(file :path ?p @p :prosewords ?n @n)' > $o.n.json 2>$o.err; ../target/release/satz query --json --path $d/ '(file :path ?p @p (sentence :prose ?t @t))' > $o.s.json 2>>$o.err

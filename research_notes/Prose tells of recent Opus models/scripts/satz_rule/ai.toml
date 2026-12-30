@@ -1,0 +1,5 @@
+[lint]
+enable = ["std/ai-text"]
+disable = ["duplicate-heading","duplicate-content","similar-content","semantic-content","outdated-reference"]
+[lint.config.ai-wording]
+max = -100000

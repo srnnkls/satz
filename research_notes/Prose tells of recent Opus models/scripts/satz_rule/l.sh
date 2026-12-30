@@ -1,0 +1,1 @@
+d=${1%/}; o=lint/$(echo ${d#text?/} | tr / _); a=$(date +%s%N); ../target/release/satz lint --config ai.toml --format json --values $d/ > $o.json 2>$o.err; echo "$(( ($(date +%s%N)-a)/1000000 )) $o" >> lint/times.txt

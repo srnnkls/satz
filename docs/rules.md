@@ -1,9 +1,11 @@
 # Std rules
 
 satz embeds four lint modules whose rules run by default under
-[`satz lint`](lint.md), and four opt-in modules: [`std/prose`](#prose) and `std/prose-semantic`
+[`satz lint`](lint.md), and five opt-in modules: [`std/prose`](#prose) and `std/prose-semantic`
 on LLM prose patterns, [`std/cohesion`](#cohesion) on sentences that do not
-connect, and [`std/typeset`](#typeset) on typesetting conventions. `[lint.config.<rule>]` in `satz.toml` sets their params and data,
+connect, [`std/typeset`](#typeset) on typesetting conventions, and
+[`std/ai-text`](#ai-text), a learned score for wording that reads like AI text.
+`[lint.config.<rule>]` in `satz.toml` sets their params and data,
 `disable` turns rules off and `enable` turns opt-in ones on.
 
 | Module | Rules | Params and data |
@@ -16,6 +18,7 @@ connect, and [`std/typeset`](#typeset) on typesetting conventions. `[lint.config
 | `std/prose-semantic`, off by default | `exemplar-echo`, `recap-echo` | `threshold` per rule, `exemplars` table |
 | `std/cohesion`, off by default | see [Cohesion](#cohesion) | `min-words` (300), a threshold per rule |
 | `std/typeset`, off by default | see [Typeset](#typeset) | `caps-words` table |
+| `std/ai-text`, off by default | `ai-wording` | `min-words` (300), `max` (20), `weights` table |
 
 Every std rule reports a warning. None edits files. The modules live in the crate's `std/`
 directory as ordinary [modules](lint.md#modules), each rule with its Matches
@@ -271,3 +274,67 @@ module with `--enable std/typeset`.
 | `stacked-marks` | `?!`, `!?`, `!!`, `??` | one mark |
 | `ellipsis` | three typed periods | `…` |
 
+## AI text
+
+`std/ai-text` holds one rule, `ai-wording`, that scores the wording of a whole
+file. Its `weights` table lists 400 words and word pairs. Every sentence that
+holds an entry adds that entry's weight, positive where language models use
+the word more than people do and negative where people use it more. The score
+is the sum per 1,000 prose words. The rule reports a file of at least
+`min-words` (300) prose words that scores above `max` (20), and its message
+names the words the file holds that weigh 3 or more. Enable it with
+`--enable std/ai-text`.
+
+```bash
+cat > notes.md <<'EOF'
+# Notes
+
+Afterward the crew kept the whole plan. The harder part sits elsewhere.
+
+Perhaps the plan was sound, however it reads.
+EOF
+cat > satz.toml <<'EOF'
+[lint.config.ai-wording]
+min-words = 10
+EOF
+```
+
+```console
+$ satz lint notes.md --enable std/ai-text
+notes.md:1:1: warning [ai-wording] the wording scores 1033.3, above 20, and reads like AI text: afterward, sits, harder, the whole, kept
+```
+
+The weights come from a logistic regression over 10,858 human texts and as
+many rewrites of them by Claude models. None of the texts below was used to
+fit them; every rate is the share of files of 300 or more prose words that
+satz reports at the default:
+
+| Text | Files | Reported |
+|---|---|---|
+| Human design documents and manuals | 1,714 | 0.2% |
+| Human pull request descriptions | 932 | 2.4% |
+| Human articles, stories and forum posts | 1,583 | 2.9% |
+| Pull request descriptions by Claude Opus 5 and later | 256 | 95% |
+| Essays by Claude Opus 5 and later | 434 | 96% |
+| Essays by GPT 5.6 to 6.2 | 532 | 80% |
+| Essays by Gemini 3.8 and 4 | 619 | 60% |
+| Technical documents by Claude Opus 5.5 and later | 33 | 58% |
+
+Among the human articles, short news items (7.8%) and fiction from Project
+Gutenberg (5.0%) are reported most. A higher `max` reports fewer human files
+and misses more AI text: at 45, 0.8% of the articles and 39% of the technical
+documents by Opus. A file under 300 words holds too few of the listed words
+for a stable score.
+
+A finding says that a file reads like AI text. It does not show who wrote it,
+and it names no single phrase to fix. A project that wants other words sets
+its own table:
+
+```toml
+[lint.config.ai-wording]
+max = 45
+
+[lint.config.ai-wording.weights]
+roughly = 6.7
+perhaps = -6.2
+```

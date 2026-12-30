@@ -38,3 +38,15 @@ typeset.md:3:26: warning [spaced-em-dash] a spaced em dash; close it up
 typeset.md:3:35: warning [bold-emphasis] bold in running text; emphasize through phrasing, or italics now and then
 ```
 
+## AI text
+
+`std/ai-text` scores a whole file's wording against a weighted table and names the listed words that weigh most. Words people use more pull the score down, and a file under `min-words` is left alone.
+
+```scrut
+$ printf '# Notes\n\nAfterward the crew kept the whole plan. The harder part sits elsewhere.\n' > ai.md && printf '# Notes\n\nHowever, there are various reasons to keep the plan, or not. Perhaps it was sound.\n' > human.md && printf '[lint.config.ai-wording]\nmin-words = 10\n' > satz.toml && satz lint ai.md human.md --enable std/ai-text
+ai.md:1:1: warning [ai-wording] the wording scores 2592.3, above 20, and reads like AI text: afterward, sits, harder, the whole, kept
+```
+
+```scrut
+$ printf '' > satz.toml && satz lint ai.md --enable std/ai-text
+```

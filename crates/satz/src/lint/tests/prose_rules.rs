@@ -1,4 +1,5 @@
-//! The rules of `std/prose` and `std/prose-semantic`.
+//! The rules of `std/prose`, `std/prose-semantic`, `std/typeset` and
+//! `std/ai-text`.
 
 use std::collections::BTreeMap;
 use std::sync::Arc;
@@ -173,6 +174,47 @@ fn overrep_compares_sentence_rates_with_the_baseline() {
         .len(),
         0
     );
+}
+
+#[test]
+fn wording_adds_the_weight_of_every_sentence_that_holds_a_word() {
+    let weights = |rows: &[(&str, &str)]| {
+        Table::Map(
+            rows.iter()
+                .map(|(k, v)| ((*k).to_owned(), (*v).to_owned()))
+                .collect(),
+        )
+    };
+    let table = weights(&[
+        ("sits", "6"),
+        ("the whole", "3"),
+        ("anyone", "2.5"),
+        ("perhaps", "-4"),
+    ]);
+    let scores = |max: f64, text: &str| -> Vec<String> {
+        let pinned = [("min-words", 10.0), ("max", max)];
+        let plan = only("ai-wording", &pinned, &[("weights", table.clone())]);
+        findings(&plan, text)
+            .iter()
+            .map(|d| d.message().to_owned())
+            .collect()
+    };
+    let message = |score: &str, max: &str, words: &str| {
+        vec![format!(
+            "the wording scores {score}, above {max}, and reads like AI text: {words}"
+        )]
+    };
+
+    let ten = "It sits and sits. Anyone sees the\nwhole. Perhaps so.\n";
+    assert_eq!(scores(0.0, ten), message("750.0", "0", "sits, the whole"));
+    assert_eq!(scores(750.0, ten), Vec::<String>::new());
+
+    let repeated = "It sits here.\n\nIt sits here.\n\nOne two three four.\n";
+    assert_eq!(scores(0.0, repeated), message("1200.0", "0", "sits"));
+
+    let quoted = "He wrote \"it sits\" and `sits` in one two three four five six.\n";
+    assert_eq!(scores(-1.0, quoted), Vec::<String>::new());
+    assert_eq!(scores(0.0, "It sits there.\n"), Vec::<String>::new());
 }
 
 #[test]
