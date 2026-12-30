@@ -320,6 +320,10 @@ satz reports at the default:
 | Essays by Gemini 3.8 and 4 | 619 | 60% |
 | Technical documents by Claude Opus 5.5 and later | 33 | 58% |
 
+The technical documents were written for this test by agents of a single Claude
+Code session, and 12 of the 33 repeat parts of published pages, so that row is a
+rough estimate.
+
 Among the human articles, short news items (7.8%) and fiction from Project
 Gutenberg (5.0%) are reported most. A higher `max` reports fewer human files
 and misses more AI text: at 45, 0.8% of the articles and 39% of the technical

@@ -4,7 +4,7 @@ The learned score of `learned_score.md` had not been tested on documentation, it
 
 ## Paired technical documents
 
-40 human documents were drawn at random: Rust RFCs below number 3200, Go proposals, PEPs from before 2022, and manual pages of Python packages released in 2020 and 2021. A script turned each into a brief with title, headings, key terms, code names and length. Opus wrote a document from the brief and did not see the original. Its instructions did not mention style or the purpose. The limit of the score was set earlier, on human articles, fiction and papers.
+40 human documents were drawn at random: Rust RFCs below number 3200, Go proposals, PEPs from before 2022, and manual pages of Python packages released in 2020 and 2021. A script turned each into a brief with title, headings, key terms, code names and length. Opus wrote a document from the brief and did not see the original. Its instructions did not mention style or the purpose. Correction: the coding agent also passed four chat messages of the running session to every writer, among them "how did you collect your training set?" and "can you collect more data?", so the writers could guess the purpose. None of the messages mentions style. The limit of the score was set earlier, on human articles, fiction and papers.
 
 33 of the 40 were completed: 23 by Opus 5.6 and 10 mostly by Opus 5.5, in eight working sessions. A safety filter stopped two of them without giving a reason, after two documents and one document. Their seven missing documents were not attempted again. All sessions ran inside a coding agent, so its instructions may shape the style.
 
