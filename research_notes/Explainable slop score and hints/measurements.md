@@ -144,3 +144,38 @@ that stay under their own limit in that file.
   together. Length alone reaches .93.
 - Nobody has measured whether following the hints makes a text better for
   people.
+
+## Phrases with slots
+
+`announced-claim` first had a fixed pattern of phrases. The `remarks` table now
+holds templates such as `the {grade} {matter}`, whose slots are tables too
+(`scripts/phrases.py` reads them as satz does). The words in the slots come from
+three sources: what fills each place in the quoted sentences of the first half
+(`slots.py`), rates of candidate phrases (`dict_candidates.py`), and the older
+list. Words stayed out when human documents use the phrase about as often as
+Claude does: "the key point" (1.8 per 10,000 human sentences, 0.9 in Claude's),
+"the actual problem", "worth noting", "crucially".
+
+| | Sentences | Fixed list | Slots |
+|---|---|---|---|
+| quoted as bad, first half of the tasks | 772 | 31 | 39 |
+| not quoted, first half | 2,211 | 31 | 35 |
+| quoted, second half | 641 | 24 | 27 |
+| not quoted, second half | 2,728 | 31 | 42 |
+| Claude documents used to choose | 87,340 | 83 | 124 |
+| Claude documents not used | 45,610 | 23 | 45 |
+| human documents, all used to choose | 157,764 | 29 | 26 |
+
+The ratio of quoted to other sentences goes from 2.9 to 3.2 on the first half and
+from 3.3 to 2.7 (1.6 to 5.8) on the second. The second half was opened before,
+for the fixed list, so it is a repeated look. No word was changed after it. The
+difference on essays is within the noise. On documents the slots find about
+twice as many, without more human hits.
+
+`slop` hardly moves, because announced claims are rare among its eight marks: it
+reports the same share of Claude documents (51% and 56%) and no human one. On the
+second half the marks agree with readers in 92% of the pairs, as before.
+
+The other five rules with phrase tables (`additive-opener`, `bare-comparison`,
+`stacked-hedge`, `ease-word`, `unnamed-source`) report the same sentences as
+their patterns did.

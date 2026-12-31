@@ -12,6 +12,37 @@ params:
   stacked-negation: {max: 3.5}
   denied-alternative: {max: 1.5}
 data:
+  # Phrases, and the slots they fill.
+  remarks: ["to be {candid},", "to be {candid}:", "to be {candid} about", "honestly,", "the honest", "an honest", "the {grade} {matter}", "worth {telling}", "not pretend", "{negated} pretend", "without pretending", "{must} be {told} that", "I {concede}", "I {must} {concede}"]
+  candid: [clear, honest, fair, precise, blunt, candid, frank]
+  grade: [real, hard, harder, hardest, deeper, genuine, interesting, central, decisive]
+  matter: [question, questions, point, problem, answer, issue, cost, risk, reason, difference, distinction, worry, objection, challenge, conclusion, lesson, tension, trade-off, test, catch]
+  telling: [saying, stating, naming, knowing, pausing, recording, surfacing, spelling out, dwelling on]
+  negated: [don't, doesn't, didn't, won't, wouldn't, can't, cannot, shouldn't]
+  must: [must, should, has to, have to, will, would]
+  told: [said, stated, admitted, conceded, granted]
+  concede: [admit, concede, grant, confess]
+  openers: ["^additionally,", "^furthermore,", "^moreover,", "^in addition,", "^what's more,", "^on top of that,"]
+  comparisons: ["{greatly} {greater}", "far {greater}", "way {greater}", "{improve} ... {greatly}"]
+  greatly: [significantly, dramatically, substantially, greatly, vastly, considerably, noticeably, drastically, massively]
+  greater: [faster, better, slower, more, less, fewer, higher, lower, larger, smaller, easier, simpler, cheaper, cleaner, improve, improves, improved, reduce, reduces, reduced, increase, increases, increased]
+  improve: [improve, improves, improved, reduce, reduces, reduced, increase, increases, increased, cut, cuts, boost, boosts, boosted]
+  hedges: ["{may} {possibly}", "{possibly} {may}", "{usually} tend to", "{usually} tends to", "tend to {usually}", "tends to {usually}"]
+  may: [may, might, could, can]
+  possibly: [potentially, possibly, perhaps, conceivably]
+  usually: [generally, usually, typically, often]
+  ease: ["you {easily}", "you {able} {easily}", "you just need to", "you just have to", "you {able} just need to", "^{simply} {step}", "and {simply} {step}", "then {simply} {step}"]
+  easily: [simply, easily, trivially, effortlessly]
+  able: [can, could, may, will, should, need to, just]
+  simply: [simply, just]
+  step: [run, add, use, set, call, create, open, install, copy, put, type, click, pass, write, change, replace, follow]
+  unnamed: ["^{experts} {assert}", "^{some} {experts} {assert}", "{lead} {experts} {assert}", "{lead} {some} {experts} {assert}", "best practice {advise}", "best practices {advise}"]
+  lead: [that, but, and, ",", ";", ":"]
+  some: [many, some, most, recent, several, numerous, the]
+  experts: [studies, research, experts, critics, observers, analysts, researchers]
+  assert: [show, shows, have shown, has shown, suggest, suggests, have suggested, has suggested, agree, say, indicate, indicates, believe, argue, prove, proves, have proven, has proven, found, have found, has found, find, finds]
+  advise: [suggest, suggests, recommend, recommends, dictate, dictates]
+  # Words, read one row at a time.
   wordy: {in order to: to, due to the fact that: because, in the event that: if, in spite of the fact that: although, despite the fact that: although, at this point in time: now, at the present time: now, for the purpose of: for, for the purposes of: for, with regard to: about, with regards to: about, in regard to: about, in regards to: about, with the exception of: except, prior to: before, subsequent to: after, a large number of: many, a small number of: a few, the majority of: most, has the ability to: can, have the ability to: can, has the capability to: can, is able to: can, are able to: can, on a daily basis: daily, on a weekly basis: weekly, on a monthly basis: monthly, on a regular basis: regularly, in close proximity to: near, make use of: use, makes use of: uses, making use of: using, by means of: by, each and every: every, first and foremost: first, in most cases: usually, a number of: several, a variety of: many, a wide variety of: many, a wide range of: many, a broad range of: many, a wide array of: many, a multitude of: many, a plethora of: many, a myriad of: many, numerous: many, take into consideration: consider, until such time as: until, in light of the fact that: because}
   praise: [seamless, seamlessly, robust, powerful, comprehensive, cutting-edge, state-of-the-art, best-in-class, world-class, enterprise-grade, production-grade, battle-tested, blazing, blazingly, lightning-fast, elegant, elegantly, intuitive, sophisticated, innovative, rock-solid, unparalleled, next-generation, game-changing, game-changer]
 ---
@@ -31,6 +62,11 @@ invents it is worse than the finding.
 All rules read `:prose`, so code spans, markup and double-quoted text are left
 out. The patterns are defines, so a module can import std/clarity and count
 them, as the `slop` rule of std/ai-text does.
+
+The phrases sit in the tables above, and `(phrase "remarks")` matches any entry
+of one. In an entry, `{grade}` stands for any entry of the table `grade`, `...`
+for up to three words, and a leading `^` for the start of the sentence.
+`[lint.data]` in `satz.toml` adds entries for every rule that reads the table.
 
 ## packed-sentence
 
@@ -214,13 +250,15 @@ The limit applies to each file. It is not only a default, and not all files coun
 
 A remark that vouches for the next claim or grades it: "the honest answer",
 "the real question", "to be clear", "worth stating". Readers of essays quote
-such sentences as the bad ones far more often than others.
+such sentences as the bad ones far more often than others. The phrases are in
+the `remarks` table and its slots.
 
 ```sq
-(define (announced) (sentence :prose #"(?i)\b(?:to be (?:clear|honest|fair|precise)\b|honestly,|the honest \w+|(?:not|n['’]t) pretend\b|worth (?:saying|stating|naming|knowing|pausing)\b|(?:must|should|has to) be (?:said|stated|admitted) that|the (?:real|hard|harder|hardest|deeper|genuine|interesting) (?:question|point|problem|answer|issue|cost|risk|reason|difference|distinction)\b)"))
+(define (announced) (sentence :prose (phrase "remarks")))
 (rule announced-claim
   :message "this vouches for a claim or grades it; cut the remark and state the claim"
-  (announced) @s)
+  :at @m
+  (sentence :prose (phrase "remarks") @m))
 ```
 
 ### Matches
@@ -367,7 +405,7 @@ for cause and contrast help readers, additive ones do not (Kleijn, Pander Maat
 and Sanders 2019).
 
 ```sq
-(define (additive) (sentence :prose #"^(?:Additionally|Furthermore|Moreover|In addition|What['’]s more|On top of that),"))
+(define (additive) (sentence :prose (phrase "openers")))
 (rule additive-opener
   :message "the opener only says \"and\"; cut it, or name how the two sentences connect"
   (additive) @s)
@@ -390,10 +428,11 @@ The server logs each request.
 A comparison that promises a measurement and gives none.
 
 ```sq
-(define (bare) (sentence :prose #"(?i)\b(?:(?:significantly|dramatically|substantially|greatly|vastly|considerably|noticeably|drastically|massively|far|way) (?:faster|better|slower|more|less|fewer|higher|lower|larger|smaller|easier|simpler|cheaper|cleaner|improve[sd]?|reduce[sd]?|increase[sd]?)|(?:improve|reduce|increase|cut|boost)(?:s|d|ed)? (?:\w+ ){0,3}(?:significantly|dramatically|substantially|greatly|considerably|drastically))\b" :prose (not #"\d")))
+(define (bare) (sentence :prose (phrase "comparisons") :prose (not #"\d")))
 (rule bare-comparison
   :message "a comparison without a figure; give the measurement, or say what changed"
-  (bare) @s)
+  :at @m
+  (sentence :prose (phrase "comparisons") @m :prose (not #"\d")))
 ```
 
 ### Matches
@@ -414,7 +453,7 @@ A claim put in the mouth of someone unnamed, in a sentence without a reference
 or a figure.
 
 ```sq
-(define (unnamed) (sentence :prose #"(?:^|[,;:] |\bthat |\b[Bb]ut |\b[Aa]nd )(?:[Mm]any |[Ss]ome |[Mm]ost |[Rr]ecent |[Ss]everal |[Nn]umerous |[Tt]he )?(?:[Ss]tudies|[Rr]esearch|[Ee]xperts|[Cc]ritics|[Oo]bservers|[Aa]nalysts|[Rr]esearchers) (?:have |has )?(?:shown?|shows|suggests?|agree|say|indicates?|believe|argue|proven?|proves|found|finds?)\b|\b[Bb]est practices? (?:suggest|recommend|dictate)s?\b" :prose (not #"\[|\(\w+[^)]*\d{4}|\d{2,}|\b[Ii]f (?:the |most |many )?experts")))
+(define (unnamed) (sentence :prose (phrase "unnamed") :prose (not #"\[|\(\w+[^)]*\d{4}|\d{2,}|\b[Ii]f (?:the |most |many )?experts")))
 (rule unnamed-source
   :message "a claim from someone unnamed; name the source, or make the claim yourself"
   (unnamed) @s)
@@ -437,10 +476,11 @@ In our tracker, functions under 40 lines had half the bugs per line.
 Two hedges for one doubt.
 
 ```sq
-(define (hedged) (sentence :prose #"(?i)\b(?:(?:may|might|could|can) (?:potentially|possibly|perhaps|conceivably)|(?:perhaps|possibly) (?:may|might|could)|(?:generally|usually|typically|often) tends? to|tends? to (?:generally|usually|typically|often))\b"))
+(define (hedged) (sentence :prose (phrase "hedges")))
 (rule stacked-hedge
   :message "two hedges for one doubt; keep one"
-  (hedged) @s)
+  :at @m
+  (sentence :prose (phrase "hedges") @m))
 ```
 
 ### Matches
@@ -488,10 +528,11 @@ Telling the reader that a step is easy. "Easily" and "just" have other uses,
 so only instructions count.
 
 ```sq
-(define (eased) (sentence :prose #"(?i)\byou (?:can |could |may |will |should |need to |just )?(?:simply|easily|trivially|effortlessly|just need to|just have to)\b|(?:^|\b(?:and|then) )(?:[Ss]imply|[Jj]ust) (?:run|add|use|set|call|create|open|install|copy|put|type|click|pass|write|change|replace|follow)\b"))
+(define (eased) (sentence :prose (phrase "ease")))
 (rule ease-word
   :message "calling a step easy does not help a reader who is stuck; cut the word"
-  (eased) @s)
+  :at @m
+  (sentence :prose (phrase "ease") @m))
 ```
 
 ### Matches

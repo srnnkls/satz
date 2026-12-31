@@ -26,6 +26,31 @@ $ satz lint guide.md --enable rather-than --format json --values | grep -A2 '"va
     }
 ```
 
+## Phrase tables
+
+Rules of `std/clarity` read their phrases from tables, whose entries can hold slots. `[lint.data]` adds entries for every rule with the table, and `[lint.config.<rule>]` replaces a table for one rule.
+
+```scrut
+$ printf 'The sobering question stays open. Also, make no mistake, the hard answer is no.\n' > remarks.md && satz lint remarks.md --enable announced-claim | cut -d' ' -f1-3
+remarks.md:1:58: warning [announced-claim]
+```
+
+```scrut
+$ printf '[lint.data]\ngrade = ["sobering"]\n' > satz.toml && satz lint remarks.md --enable announced-claim | cut -d' ' -f1-3
+remarks.md:1:1: warning [announced-claim]
+remarks.md:1:58: warning [announced-claim]
+```
+
+```scrut
+$ printf '[lint.config.announced-claim]\nremarks = ["make ... mistake"]\n' > satz.toml && satz lint remarks.md --enable announced-claim | cut -d' ' -f1-3
+remarks.md:1:41: warning [announced-claim]
+```
+
+```scrut
+$ printf '[lint.data]\ngrades = ["sobering"]\n' > satz.toml && satz lint remarks.md 2>&1; rm satz.toml
+satz: no rule has a data table "grades"; did you mean grade?
+```
+
 ## Typeset
 
 `std/typeset` flags typesetting conventions on sight: bold in running text, a hyphen in a range, a spaced em dash.

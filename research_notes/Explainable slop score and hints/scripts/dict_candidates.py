@@ -1,0 +1,20 @@
+# candidate phrase tables for remarks: quoted/unquoted sentences (first half), model docs, human docs, per entry family
+import pickle,re,pandas as pd,collections
+R=pickle.load(open("base2.pkl","rb")); norm=lambda s:s.replace("’","'")
+T=pd.read_pickle("sq_dev/sent.pkl"); q=T.nc>0; good=T.pref&~q&(T.npr==0)
+S={"quoted":[norm(x) for x in T[q].sent.unique()],"unquoted":[norm(x) for x in T[good].sent.unique()]}
+S["model"]=[norm(s) for g in("fresh-OpusFable5x","fresh-Opus4x","dev-repo-opus5","dev-repo-opus4","dev-pr-opus5") for d in R[g].values() for s,_ in d["s"]]
+S["human"]=[norm(s) for g,F in R.items() if "human" in g for d in F.values() for s,_ in d["s"]]
+OLD=r"\b(?:to be (?:clear|honest|fair|precise)\b|honestly,|the honest \w+|(?:not|n't) pretend\b|worth (?:saying|stating|naming|knowing|pausing)\b|(?:must|should|has to) be (?:said|stated|admitted) that|the (?:real|hard|harder|hardest|deeper|genuine|interesting) (?:question|point|problem|answer|issue|cost|risk|reason|difference|distinction)\b)"
+move="question|point|problem|answer|issue|cost|risk|reason|difference|distinction|worry|objection|challenge|test|lesson|story|move|case|argument|conclusion|verdict|reading|truth|value|gain|work|task|trade-off|tradeoff|insight|takeaway|catch|part|tension|claim|bet|fix|number|figure|signal"
+F={"OLD":OLD,
+"the honest *":r"\bthe honest\b","an honest *":r"\b(?:an|its|more|most) honest\b","honestly":r"\bhonestly\b",
+**{f"the {g} MOVE":rf"\bthe {g} (?:{move})s?\b" for g in ["real","hard","harder","hardest","deeper","deepest","genuine","interesting","true","key","central","crucial","core","important","decisive","sharper","sharpest","strongest","strong","obvious","hidden","actual","fundamental","serious","difficult","tempting","live","bigger","biggest","best","right","only"]},
+**{f"worth {v}":rf"\bworth {v}\b" for v in ["saying","stating","naming","knowing","pausing","noting","keeping","recording","deciding","reading","remembering","separating","making","seeing","asking","spelling out","being","calling out","flagging","surfacing","dwelling","taking seriously","emphasi[sz]ing","mentioning","repeating","examining"]},
+"deserves":r"\bdeserves? (?:a|an|to be|the|its|more|real|serious)\b","to be ADJ":r"\bto be (?:clear|honest|fair|precise|blunt|candid|frank|sure|explicit|direct)\b","pretend":r"\b(?:not|n't|without) pretend(?:ing)?\b",
+"must be said":r"\b(?:must|should|has to|have to|needs to) be (?:said|stated|admitted|conceded|granted|acknowledged|noted|named)\b","make no mistake":r"\bmake no mistake\b","let's be / let me be":r"\blet(?:'s| us| me) be\b","bluntly/frankly/plainly":r"\b(?:bluntly|frankly|candidly|plainly|put plainly|simply put|put simply|in short|in other words|put differently|that said|put another way)\b","I ADMIT":r"\b(?:I|we) (?:will |would |should |must |want to |do |have to )?(?:admit|concede|grant|acknowledge|confess|insist)\b","I THINK":r"\b(?:I|we) (?:would |will |do )?(?:think|argue|believe|suspect|contend|submit|maintain)\b","what matters":r"\bwhat (?:really |actually )?matters\b","matters":r"\b(?:this|that|it|which) (?:really |actually )?matters\b","is the point":r"\bis (?:exactly |precisely )?the (?:whole |entire )?point\b","crucially":r"\b(?:crucially|critically|importantly|notably|tellingly|interestingly|fundamentally)\b","the question is":r"\bthe question is\b","the point is":r"\bthe (?:\w+ )?point is\b","this is not nothing":r"\bnot nothing\b","not a small":r"\bno small\b|\bnot (?:a )?trivial\b","exactly":r"\b(?:exactly|precisely) (?:the|what|why|how|where|because)\b"}
+N={k:len(v) for k,v in S.items()}; print(N); print(f"{'':26s} quoted unq  ratio | model human per 10k (n)")
+for n,p in F.items():
+    r=re.compile("(?i)"+p); c={k:sum(1 for s in v if r.search(s)) for k,v in S.items()}
+    if sum(c.values())<4: continue
+    x,y=c["quoted"]/N["quoted"],c["unquoted"]/N["unquoted"]; print(f"{n:26s} {c['quoted']:4d} {c['unquoted']:4d} {x/max(y,.5/N['unquoted']):6.1f} | {c['model']/N['model']*1e4:6.2f} {c['human']/N['human']*1e4:6.2f}  ({c['model']}/{c['human']})")

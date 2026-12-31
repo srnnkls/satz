@@ -11,7 +11,8 @@ satz embeds four lint modules whose rules run by default under
 - [`std/ai-text`](#ai-text), a learned score for wording that reads like AI text
 
 `[lint.config.<rule>]` in `satz.toml` sets their params and data,
-`disable` turns rules off and `enable` turns opt-in ones on.
+`[lint.data]` adds words to their [tables](lint.md#dictionaries), `disable`
+turns rules off and `enable` turns opt-in ones on.
 
 | Module | Rules | Params and data |
 |---|---|---|
@@ -22,7 +23,7 @@ satz embeds four lint modules whose rules run by default under
 | `std/prose`, off by default | see [Prose](#prose) | `min-words` (300), a threshold per density rule |
 | `std/prose-semantic`, off by default | `exemplar-echo`, `recap-echo` | `threshold` per rule, `exemplars` table |
 | `std/cohesion`, off by default | see [Cohesion](#cohesion) | `min-words` (300), a threshold per rule |
-| `std/clarity`, off by default | see [Clarity](#clarity); defines `packed`, `interrupted`, `packed-items`, `packed-cells`, `tailed`, `additive`, `bare`, `unnamed`, `hedged`, `eased`, `coloned`, `dashed`, `negated`, `denied`, `announced` | `min-words` (300), a `max` for each rule on length or on a rate, `wordy` and `praise` tables |
+| `std/clarity`, off by default | see [Clarity](#clarity); defines `packed`, `interrupted`, `packed-items`, `packed-cells`, `tailed`, `additive`, `bare`, `unnamed`, `hedged`, `eased`, `coloned`, `dashed`, `negated`, `denied`, `announced` | `min-words` (300), a `max` for each rule on length or on a rate, `wordy` and `praise` tables, [phrase tables](#phrase-tables) |
 | `std/typeset`, off by default | see [Typeset](#typeset) | `caps-words` table |
 | `std/ai-text`, off by default | `ai-wording`, `slop` | `min-words` (100; 300 for `slop`), `max` (40), `marks` (10, `slop` only), `weights` table |
 
@@ -275,7 +276,7 @@ repository. The rules were written on other documents.
 | `joined-dash` | a dash between two statements, above 2 per 1,000 words | end the sentence there, or cut what follows | 1.4% | 42% |
 | `stacked-negation` | two negations in one sentence, above 3.5 per 1,000 words | say what does happen, or split them | 1.4% | 23% |
 | `denied-alternative` | ", not Y", above 1.5 per 1,000 words | keep what holds and drop the rest, unless a reader would expect it | 2.8% | 37% |
-| `announced-claim` | "the honest answer", "to be clear", "worth stating" | cut the remark and state the claim | 0 | 5.5% |
+| `announced-claim` | a phrase of the `remarks` table: "the honest answer", "to be clear", "worth stating" | cut the remark and state the claim | 0 | 6.9% |
 | `packed-item` | a paragraph of more than 80 words in a list item | split it, or explain below the list | 5.1% | 13% |
 | `packed-cell` | more than 40 words in a table cell | one fact per row | 0.5% | 11% |
 | `long-sentence` | more than 40 words | split it where the second statement starts | 30% | 53% |
@@ -304,9 +305,11 @@ documents, and then reports every place. Set `max` to 0 to see each use.
 These four, `announced-claim` and `long-sentence` mark what readers object to. In
 [SlopBench](https://arxiv.org/abs/2612.40127), readers of essays by Opus 4.8
 quoted the sentences they disliked. On tasks held back for the test, the
-patterns occur 1.4 to 3.3 times as often in quoted sentences as in the other
+patterns occur 1.4 to 2.7 times as often in quoted sentences as in the other
 sentences of the preferred essays. For sentences with two or more marks the
-factor is 2.5. For `interrupted-sentence` there was no difference.
+factor is 2.4. For `interrupted-sentence` there was no difference. The phrases of
+`announced-claim` were generalized after a first look at these tasks, where a
+fixed list had 3.3; they now have 2.7.
 
 Three of the rules agree with how readers voted. Of two Stack Exchange answers to
 one question at similar length, the one with a paragraph over 150 words gets
@@ -319,6 +322,41 @@ Papers and encyclopedia articles run into the limits on length often; raise or
 disable `long-paragraph` and `long-sentence` there. `bare-comparison`,
 `unnamed-source` and `praise-word` ask for a fact that only someone who knows
 it can supply, so leave the finding open when nobody does.
+
+### Phrase tables
+
+Six rules read their phrases from tables, and an entry can hold
+[slots](query.md#phrases):
+
+| Rule | Table | Slots | An entry |
+|---|---|---|---|
+| `announced-claim` | `remarks` | `candid`, `grade`, `matter`, `telling`, `negated`, `must`, `told`, `concede` | `the {grade} {matter}` |
+| `additive-opener` | `openers` | | `^additionally,` |
+| `bare-comparison` | `comparisons` | `greatly`, `greater`, `improve` | `{improve} ... {greatly}` |
+| `stacked-hedge` | `hedges` | `may`, `possibly`, `usually` | `{may} {possibly}` |
+| `ease-word` | `ease` | `able`, `easily`, `simply`, `step` | `you {able} {easily}` |
+| `unnamed-source` | `unnamed` | `lead`, `some`, `experts`, `assert`, `advise` | `{lead} {experts} {assert}` |
+
+One word in a slot covers every phrase built on it. With "sobering" among the
+grades, the rule finds "the sobering question", "the sobering answer" and 18
+more:
+
+```toml
+[lint.data]
+grade = ["sobering"]
+openers = ["^also,"]
+praise = ["delightful"]
+```
+
+`praise` and `wordy` hold plain words, without slots. `[lint.data]` adds to a
+table in every rule that reads it, so a new remark also counts for
+[`slop`](#slop). See [Dictionaries](lint.md#dictionaries) for how to remove
+entries.
+
+On documents credited to Claude that played no part in choosing the words, the
+slots find 45 remarks in 45,610 sentences, where a fixed list found 23. In
+157,764 human sentences they find 26 and the fixed list 29; these did help to
+choose the words.
 
 ## Typeset
 
@@ -470,6 +508,9 @@ The limit of 10 is what 95 of 100 human documents stay below. On repository
 documents that did not train the wording score, `slop` reports 51% of 457
 credited to Claude Opus 5 or Fable 5 and later, 56% of 225 credited to Opus 4.5
 to 4.8 and none of 317 from 2022 or earlier.
+
+The announced claims are those of the `remarks` table in std/clarity, and
+entries added to it under `[lint.data]` count here too.
 
 Edit the reported passages and leave the rest of the text alone. SlopBench had
 the same model rewrite its essays: readers chose the rewrite over the draft in
