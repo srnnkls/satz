@@ -538,8 +538,8 @@ $ satz query '(file :path ?f (paragraph) @p) (group ?f (count @p @n) (sum :words
   over its mean across the distinct nodes of `@s`, unbound for fewer than two
   nodes or a mean of 0.
 - An aggregate may read a pattern instead of a capture. It matches below the
-  nodes of the group's one node key and captures nothing; its variables stay
-  local. `count` and `rate` then count every match, so a regexp with a named
+  nodes of the group's one node key, or below the key a `rate` names, and
+  captures nothing; its variables stay local. `count` and `rate` then count every match, so a regexp with a named
   group counts its occurrences, and the others read the key of every node it
   matches. Several such aggregates measure one group without joining their
   patterns:

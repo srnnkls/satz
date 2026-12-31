@@ -96,6 +96,13 @@ struct Constraint<'q> {
 /// Bindings of one node to one pattern, shared between memo and callers.
 type Matches<'q> = Rc<[Binding<'q>]>;
 
+/// The matches of an aggregate's pattern below one node.
+#[derive(Debug, Default)]
+pub(super) struct Tally {
+    pub(super) bindings: usize,
+    pub(super) hit: Vec<usize>,
+}
+
 /// The bindings of patterns to data rows, by pattern id, with positions
 /// from the start of the data. They are the same beside every file.
 pub(super) type DataRows<'q> = HashMap<usize, Matches<'q>>;
@@ -150,6 +157,8 @@ pub(super) struct Matcher<'q, 't> {
     kinds: HashMap<&'t str, Vec<usize>>,
     pub(super) data_rows: DataRows<'q>,
     memo: HashMap<(usize, usize), Matches<'q>>,
+    /// What an aggregate's pattern matches below a node, by pattern id and node.
+    tallies: HashMap<(usize, usize), Rc<Tally>>,
     reached: HashMap<(RelationKind, usize), Rc<[usize]>>,
     linkers: Option<HashMap<usize, Vec<usize>>>,
     incoming: Option<HashMap<usize, Vec<usize>>>,
@@ -183,6 +192,7 @@ impl<'q, 't> Matcher<'q, 't> {
             kinds,
             data_rows: DataRows::new(),
             memo: HashMap::new(),
+            tallies: HashMap::new(),
             reached: HashMap::new(),
             linkers: None,
             incoming: None,
@@ -413,6 +423,29 @@ impl<'q, 't> Matcher<'q, 't> {
             found.sort_unstable();
         }
         found
+    }
+
+    /// `pattern`'s matches below `root`, counted once however many groups
+    /// share the root.
+    pub(super) fn tally(
+        &mut self,
+        pattern: &'q Pattern,
+        root: usize,
+    ) -> Result<Rc<Tally>, RunError> {
+        if let Some(cached) = self.tallies.get(&(pattern.id, root)) {
+            return Ok(Rc::clone(cached));
+        }
+        let mut tally = Tally::default();
+        for at in self.below(pattern, root) {
+            let found = self.at(pattern, at)?.len();
+            if found > 0 {
+                tally.bindings += found;
+                tally.hit.push(at);
+            }
+        }
+        let tally = Rc::new(tally);
+        self.tallies.insert((pattern.id, root), Rc::clone(&tally));
+        Ok(tally)
     }
 
     pub(super) fn matches(&mut self, pattern: &'q Pattern, at: usize) -> Result<bool, RunError> {

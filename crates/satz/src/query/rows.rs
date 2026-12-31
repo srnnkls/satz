@@ -237,7 +237,6 @@ impl<'q> Matcher<'q, '_> {
         vars: &BTreeMap<String, String>,
     ) -> Result<Option<BTreeMap<&'q str, String>>, RunError> {
         let mut results: BTreeMap<&str, String> = BTreeMap::new();
-        let roots = group.root().map_or_else(Vec::new, nodes);
         for aggregate in &group.aggregates {
             let read = |results: &BTreeMap<&str, String>, name: &str| match name.strip_prefix('@') {
                 Some(output) => results.get(output).and_then(|v| finite(v)),
@@ -263,6 +262,7 @@ impl<'q> Matcher<'q, '_> {
                             .per
                             .as_ref()
                             .map(|(per, _)| self.words(&nodes(per)));
+                        let roots = group.root(aggregate).map_or_else(Vec::new, nodes);
                         self.over(aggregate, pattern, &roots, per)?
                     }
                     _ => self.evaluate(aggregate, members, nodes),
@@ -381,13 +381,9 @@ impl<'q> Matcher<'q, '_> {
     ) -> Result<Option<f64>, RunError> {
         let (mut bindings, mut hit) = (0, Vec::new());
         for &root in roots {
-            for at in self.below(pattern, root) {
-                let found = self.at(pattern, at)?.len();
-                if found > 0 {
-                    bindings += found;
-                    hit.push(at);
-                }
-            }
+            let tally = self.tally(pattern, root)?;
+            bindings += tally.bindings;
+            hit.extend_from_slice(&tally.hit);
         }
         hit.sort_unstable();
         hit.dedup();

@@ -3067,6 +3067,27 @@ mod prose_aggregates {
     }
 
     #[test]
+    fn a_rate_counts_a_pattern_below_the_key_it_names() {
+        let env = Environment::new(UNIX_EPOCH);
+        let text = "It can't. ".repeat(400) + "It can.\n";
+        let query = "(file (sentence :prose /n't/) @s) @f (group @s @f (rate (sentence :prose /n't/) @f @r))";
+        let found = rows(query, &text, &env);
+        assert_eq!(found.len(), 400);
+        let rate = 400.0 * 1000.0 / 1202.0;
+        assert!(
+            found
+                .iter()
+                .all(|row| number(row, "r").is_some_and(|r| (r - rate).abs() < 1e-9))
+        );
+        let error = read_error("(file (sentence) @s) @f (group @s @f (count (sentence) @n))");
+        assert!(
+            error.message().contains("2 node keys"),
+            "{}",
+            error.message()
+        );
+    }
+
+    #[test]
     fn let_derives_values_from_earlier_outputs() {
         let env = Environment::new(UNIX_EPOCH);
         let text = "We can't. They won't stop. Tea is fine.\n";

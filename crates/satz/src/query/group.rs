@@ -498,11 +498,15 @@ impl Group {
         })
     }
 
-    /// The node capture an aggregate's pattern matches below.
-    pub(super) fn root(&self) -> Option<&str> {
-        self.keys.iter().find_map(|k| match &k.input {
-            Input::Capture(name, false) => Some(name.as_str()),
-            _ => None,
+    /// The node capture `aggregate`'s pattern matches below: the one a rate
+    /// divides by, else the group's one node key.
+    pub(super) fn root<'a>(&'a self, aggregate: &'a Aggregate) -> Option<&'a str> {
+        let per = aggregate.per.as_ref().map(|(per, _)| per.as_str());
+        per.or_else(|| {
+            self.keys.iter().find_map(|k| match &k.input {
+                Input::Capture(name, false) => Some(name.as_str()),
+                _ => None,
+            })
         })
     }
 
@@ -532,8 +536,8 @@ impl Group {
         uses
     }
 
-    /// Fails unless aggregate `i` reads a pattern below the group's one
-    /// node key, earlier outputs, and group key variables.
+    /// Fails unless aggregate `i` reads a pattern below the group's one node
+    /// key or the key a rate names, earlier outputs, and group key variables.
     fn check_reads(
         &self,
         i: usize,
@@ -543,7 +547,7 @@ impl Group {
         let aggregate = &self.aggregates[i];
         let op = aggregate.op.name();
         if let Input::Pattern(pattern) = &aggregate.input {
-            if node_keys != 1 {
+            if aggregate.per.is_none() && node_keys != 1 {
                 return Err(ReadError::syntax(
                     aggregate.pos,
                     format!("({op} (pattern) ...) matches below the node of the group's key, and the group has {node_keys} node keys"),
