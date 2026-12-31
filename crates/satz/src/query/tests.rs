@@ -2803,6 +2803,29 @@ mod prose_aggregates {
     }
 
     #[test]
+    fn sentences_with_a_joined_word_repeat_only_where_a_sum_counts_them() {
+        let mut env = Environment::new(october_fifth());
+        let words = vec![("runs".to_owned(), "2".to_owned())];
+        env.data = BTreeMap::from([("words".to_owned(), Table::Map(words))]);
+        let text = "It runs. It runs again.\n\nIt stops.\n";
+        let (sentence, row) = (
+            "(file (sentence :prose (word ?w))) @f",
+            r#"(row :table "words" :key ?w :value /.+/ @n) @r"#,
+        );
+        for joined in [format!("{sentence} {row}"), format!("{row} {sentence}")] {
+            assert_eq!(rows(&joined, text, &env).len(), 1);
+            for (sum, total) in [
+                ("(sum @n @s)", 4.0),
+                ("(max @n @s)", 2.0),
+                ("(sum :value @r @s)", 2.0),
+            ] {
+                let found = rows(&format!("{joined} (group @f {sum})"), text, &env);
+                assert_eq!(found[0].value("s"), Some(&Value::Number(total)), "{sum}");
+            }
+        }
+    }
+
+    #[test]
     fn a_joined_word_matches_the_sentences_a_written_one_matches() {
         let text = "Isn't it C++? The re-run ISN'T done.\n\nRather  than wait, run it. \
                     Rather, than that.\n\nNaïve K9 users run-on: it is.\n";

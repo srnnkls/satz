@@ -489,6 +489,15 @@ impl Group {
         })
     }
 
+    /// Whether an aggregate adds up a value once per binding, so that equal
+    /// bindings change its result.
+    pub(super) fn counts_repeats(&self) -> bool {
+        self.aggregates.iter().any(|a| {
+            matches!(a.op, Op::Sum | Op::Cv | Op::Median)
+                && matches!(a.input, Input::Var(_) | Input::Capture(_, true))
+        })
+    }
+
     /// The node capture an aggregate's pattern matches below.
     pub(super) fn root(&self) -> Option<&str> {
         self.keys.iter().find_map(|k| match &k.input {

@@ -271,19 +271,23 @@ fn unique_keys(node: &YamlNode, errors: &mut Vec<String>) {
     match &node.value {
         YamlValue::Mapping(pairs) => {
             let before = errors.len();
-            for (i, (first, _)) in pairs.iter().enumerate() {
-                for (later, _) in &pairs[i + 1..] {
-                    if std::mem::discriminant(&first.value) == std::mem::discriminant(&later.value)
-                        && first.text() == later.text()
-                    {
-                        errors.push(format!(
-                            "line {}: mapping key {:?} already defined at line {}",
-                            later.line - 1,
-                            later.text(),
-                            first.line - 1
-                        ));
-                    }
-                }
+            let mut places: HashMap<_, Vec<usize>> = HashMap::new();
+            let mut repeats = Vec::new();
+            for (i, (key, _)) in pairs.iter().enumerate() {
+                let same = (std::mem::discriminant(&key.value), key.text());
+                let earlier = places.entry(same).or_default();
+                repeats.extend(earlier.iter().map(|&first| (first, i)));
+                earlier.push(i);
+            }
+            repeats.sort_unstable();
+            for (first, later) in repeats {
+                let (first, later) = (&pairs[first].0, &pairs[later].0);
+                errors.push(format!(
+                    "line {}: mapping key {:?} already defined at line {}",
+                    later.line - 1,
+                    later.text(),
+                    first.line - 1
+                ));
             }
             if errors.len() == before {
                 for (_, value) in pairs {
@@ -571,6 +575,14 @@ ref: *a
         assert_eq!(
             problem("---\na: 1\na: 2\n---\n"),
             "parse frontmatter: yaml: unmarshal errors:\n  line 2: mapping key \"a\" already defined at line 1"
+        );
+        assert_eq!(
+            problem("---\na: 1\nb: 1\na: 2\nb: 2\na: 3\n---\n"),
+            "parse frontmatter: yaml: unmarshal errors:\n  \
+             line 3: mapping key \"a\" already defined at line 1\n  \
+             line 5: mapping key \"a\" already defined at line 1\n  \
+             line 4: mapping key \"b\" already defined at line 2\n  \
+             line 5: mapping key \"a\" already defined at line 3"
         );
         assert_eq!(
             problem("---\nhello\n---\n"),

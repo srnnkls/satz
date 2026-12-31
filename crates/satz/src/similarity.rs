@@ -54,18 +54,22 @@ impl EmbedError {
 /// The lower-cased words of `text`: runs of letters, numbers and marks.
 #[must_use]
 pub fn words(text: &str) -> Vec<String> {
-    lowercase(text)
-        .split(|c: char| {
-            !matches!(
-                c.general_category_group(),
-                GeneralCategoryGroup::Letter
-                    | GeneralCategoryGroup::Number
-                    | GeneralCategoryGroup::Mark
-            )
-        })
-        .filter(|word| !word.is_empty())
-        .map(str::to_owned)
-        .collect()
+    runs(&lowercase(text)).map(str::to_owned).collect()
+}
+
+/// The runs of letters, numbers and marks in `text`, as written.
+pub(crate) fn runs(text: &str) -> impl Iterator<Item = &str> {
+    text.split(|c| !in_word(c)).filter(|run| !run.is_empty())
+}
+
+fn in_word(c: char) -> bool {
+    if c.is_ascii() {
+        return c.is_ascii_alphanumeric();
+    }
+    matches!(
+        c.general_category_group(),
+        GeneralCategoryGroup::Letter | GeneralCategoryGroup::Number | GeneralCategoryGroup::Mark
+    )
 }
 
 /// Lower-cases each char by its simple case mapping, as Go's `strings.ToLower`
@@ -258,6 +262,13 @@ mod tests {
             words("The Gate, runs—tests!"),
             ["the", "gate", "runs", "tests"]
         );
+    }
+
+    #[test]
+    fn lower_case_keeps_a_char_in_or_out_of_words() {
+        for c in '\0'..=char::MAX {
+            assert_eq!(in_word(c), in_word(fold(c)), "{c:?}");
+        }
     }
 
     #[test]

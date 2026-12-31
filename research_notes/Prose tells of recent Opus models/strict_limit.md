@@ -101,7 +101,7 @@ GPTZero and Pangram publish their own tests on their own texts, so the compariso
 
 ## In satz
 
-satz and the model give the same score on all 1,234 sealed files checked. The longer table costs time: 14 ms per file against 8 ms for 1,000 entries, timed in the same run on 150 documents. "The" and "a" now carry weight because nearly every file holds them, so the message leaves out words of one to three letters.
+satz and the model give the same score on all 1,234 sealed files checked. At first the longer table took 12 to 14 ms per file. The join now copies a data row only when the file holds its word, joins each word once per file instead of once per sentence, and compares letters only where a word starts. The rule takes 6 ms per file on 150 documents, 1 ms less than the 1,000 entries took on the old engine. All opt-in rules give the same 3,457 findings on 600 documents. "The" and "a" now carry weight because nearly every file holds them, so the message leaves out words of one to three letters.
 
 ## Limits
 

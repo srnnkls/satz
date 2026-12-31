@@ -1,3 +1,4 @@
+use std::collections::HashMap;
 use std::fmt;
 use std::sync::Arc;
 
@@ -221,13 +222,13 @@ fn append_frontmatter(tree: &mut Tree, root: NodeId, source: &Arc<Source>, head:
     let Ok(id) = tree.append(root, node) else {
         return;
     };
+    let mut spans = HashMap::new();
     for entry in head.entries() {
-        let position = Position::new(
-            line_span(text, entry.line),
-            entry.line..=entry.line,
-            entry.column,
-        )
-        .ok();
+        let span = spans
+            .entry(entry.line)
+            .or_insert_with(|| line_span(text, entry.line))
+            .clone();
+        let position = Position::new(span, entry.line..=entry.line, entry.column).ok();
         let mut node = Node::new("entry", Origin::within(source, position.clone()));
         node.attrs.insert("key".to_owned(), entry.key.clone());
         node.attrs.insert("value".to_owned(), entry.value.clone());

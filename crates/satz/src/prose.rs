@@ -1,10 +1,11 @@
 //! Sentence boundaries, quoted spans, words and word measures of prose
 //! text.
 
+use std::borrow::Cow;
 use std::collections::{BTreeSet, HashMap};
 use std::ops::Range;
 
-use crate::similarity::words;
+use crate::similarity::runs;
 
 /// The sentences of `text` as sentencex's English rules split it, each
 /// range running to where the next starts; without the `prose` feature the
@@ -72,12 +73,10 @@ pub(crate) fn quoted(text: &str, within: Range<usize>) -> Vec<Range<usize>> {
 /// whitespace.
 pub(crate) fn find_word(text: &str, word: &str) -> Option<Range<usize>> {
     let parts: Vec<&str> = word.split_whitespace().collect();
-    if parts.is_empty() {
-        return None;
-    }
-    let is_word = |c: char| c.is_alphanumeric() || c == '_';
+    let first = parts.first()?.chars().next()?;
+    let mut inside = false;
     text.char_indices()
-        .filter(|&(at, _)| !text[..at].chars().next_back().is_some_and(is_word))
+        .filter(|&(_, c)| !std::mem::replace(&mut inside, is_word(c)) && same_letter(c, first))
         .find_map(|(start, _)| {
             let mut at = start;
             for (index, part) in parts.iter().enumerate() {
@@ -94,13 +93,25 @@ pub(crate) fn find_word(text: &str, word: &str) -> Option<Range<usize>> {
         })
 }
 
+/// Whether `c` is a letter, digit or `_`, as in a whole word.
+fn is_word(c: char) -> bool {
+    c.is_alphanumeric() || c == '_'
+}
+
+fn same_letter(a: char, b: char) -> bool {
+    if a.is_ascii() && b.is_ascii() {
+        return a.eq_ignore_ascii_case(&b);
+    }
+    a.to_lowercase().eq(b.to_lowercase())
+}
+
 /// The byte length of the prefix of `text` that equals `part` compared
 /// case-insensitively.
 fn folded_prefix(text: &str, part: &str) -> Option<usize> {
     let mut chars = text.char_indices();
     for want in part.chars() {
         let (_, have) = chars.next()?;
-        if !have.to_lowercase().eq(want.to_lowercase()) {
+        if !same_letter(have, want) {
             return None;
         }
     }
@@ -109,16 +120,21 @@ fn folded_prefix(text: &str, part: &str) -> Option<usize> {
 
 /// The runs of letters, digits and `_` in `text`, lowercased. A text in which
 /// [`find_word`] finds a word holds every run of that word.
-pub(crate) fn word_runs(text: &str) -> Vec<String> {
-    text.split(|c: char| !(c.is_alphanumeric() || c == '_'))
+pub(crate) fn word_runs(text: &str) -> impl Iterator<Item = Cow<'_, str>> {
+    text.split(|c| !is_word(c))
         .filter(|run| !run.is_empty())
-        .map(|run| run.chars().flat_map(char::to_lowercase).collect())
-        .collect()
+        .map(|run| {
+            if run.bytes().all(|b| b.is_ascii() && !b.is_ascii_uppercase()) {
+                Cow::Borrowed(run)
+            } else {
+                Cow::Owned(run.chars().flat_map(char::to_lowercase).collect())
+            }
+        })
 }
 
 /// The number of words in `text`, as `:words` counts them.
 pub(crate) fn word_count(text: &str) -> usize {
-    words(text).len()
+    runs(text).count()
 }
 
 /// English function words, which `:carry` leaves out unless a `stopwords`
@@ -249,7 +265,7 @@ mod tests {
                 .collect();
             let text = format!("{before}{written}{after}");
             if find_word(&text, &word).is_some() {
-                let runs = word_runs(&text);
+                let runs: Vec<_> = word_runs(&text).collect();
                 for run in word_runs(&word) {
                     prop_assert!(runs.contains(&run), "{text:?} lacks {run:?} of {word:?}");
                 }
