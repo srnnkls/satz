@@ -1,10 +1,15 @@
 # Std rules
 
 satz embeds four lint modules whose rules run by default under
-[`satz lint`](lint.md), and five opt-in modules: [`std/prose`](#prose) and `std/prose-semantic`
-on LLM prose patterns, [`std/cohesion`](#cohesion) on sentences that do not
-connect, [`std/typeset`](#typeset) on typesetting conventions, and
-[`std/ai-text`](#ai-text), a learned score for wording that reads like AI text.
+[`satz lint`](lint.md), and six opt-in modules on prose:
+
+- [`std/prose`](#prose) and `std/prose-semantic` on the patterns of LLM prose
+- [`std/cohesion`](#cohesion) on sentences that do not connect
+- [`std/clarity`](#clarity) on sentences a reader has to unpack and words that
+  say nothing
+- [`std/typeset`](#typeset) on typesetting conventions
+- [`std/ai-text`](#ai-text), a learned score for wording that reads like AI text
+
 `[lint.config.<rule>]` in `satz.toml` sets their params and data,
 `disable` turns rules off and `enable` turns opt-in ones on.
 
@@ -17,8 +22,9 @@ connect, [`std/typeset`](#typeset) on typesetting conventions, and
 | `std/prose`, off by default | see [Prose](#prose) | `min-words` (300), a threshold per density rule |
 | `std/prose-semantic`, off by default | `exemplar-echo`, `recap-echo` | `threshold` per rule, `exemplars` table |
 | `std/cohesion`, off by default | see [Cohesion](#cohesion) | `min-words` (300), a threshold per rule |
+| `std/clarity`, off by default | see [Clarity](#clarity); defines `packed`, `interrupted`, `packed-items`, `packed-cells`, `tailed`, `additive`, `bare`, `unnamed`, `hedged`, `eased` | a `max` for each rule on length, `wordy` and `praise` tables |
 | `std/typeset`, off by default | see [Typeset](#typeset) | `caps-words` table |
-| `std/ai-text`, off by default | `ai-wording` | `min-words` (100), `max` (40), `weights` table |
+| `std/ai-text`, off by default | `ai-wording`, `slop` | `min-words` (100), `max` (40), `marks` (2, `slop` only), `weights` table |
 
 Every std rule reports a warning. None edits files. The modules live in the crate's `std/`
 directory as ordinary [modules](lint.md#modules), each rule with its Matches
@@ -252,6 +258,51 @@ flags 0.4–1.3% of them.
 | `term-drift` | median number of sentences before a word of six or more letters returns | `max` 15 |
 | `word-variety` | moving-average type-token ratio over `window` (50) words | `max` 0.87 |
 
+## Clarity
+
+`std/clarity` finds passages that are hard to read or say little, and each of
+its messages names one change. It is off by default; enable it with
+`--enable std/clarity`. The two columns on the right give the share of
+documents with at least one finding, among 214 repository documents from 2022
+or earlier and 274 that Claude Opus 5 or Fable 5 and later helped write, one per
+repository. The rules were written on other documents.
+
+| Rule | Reports | Change | Human | Opus 5 |
+|---|---|---|---|---|
+| `packed-sentence` | four semicolons, colons, dashes or brackets in a sentence, or two semicolons | make it several sentences or a list | 5.1% | 46% |
+| `interrupted-sentence` | 80 characters or more inserted into a sentence between dashes or brackets | finish the sentence first | 3.3% | 22% |
+| `packed-item` | a paragraph of more than 80 words in a list item | split it, or explain below the list | 5.1% | 13% |
+| `packed-cell` | more than 40 words in a table cell | one fact per row | 0.5% | 11% |
+| `long-sentence` | more than 50 words | split it | 15% | 28% |
+| `long-paragraph` | more than 150 words | give each point its own | 3.3% | 6.6% |
+| `comma-tail` | a comment on the sentence at its end: ", a testament to" | cut it, or state the fact | 1.4% | 0 |
+| `additive-opener` | "Additionally", "Furthermore" | cut it, or name the connection | 6.1% | 0 |
+| `bare-comparison` | "significantly faster" in a sentence without a digit | give the measurement | 1.4% | 1.5% |
+| `unnamed-source` | "studies show", "experts agree" | name the source | 0 | 0 |
+| `stacked-hedge` | "may possibly" | keep one | 1.9% | 0 |
+| `wordy-phrase` | a phrase of the `wordy` table | the short form it names | 34% | 1.8% |
+| `ease-word` | "you can simply", "you can easily" | cut the word | 6.5% | 0 |
+| `praise-word` | a word of the `praise` table: "robust", "seamless" | say what the thing does | 11% | 1.5% |
+| `link-text` | "here", "read more" as link text | name the target | 9.8% | 0 |
+| `chat-residue` | "Here's the updated README" | delete it | 0 | 0 |
+
+The first six rules find passages a reader has to unpack, which is how current
+models write badly. The other ten find empty words. Models rarely write "in
+order to" today and people do, so a list of plain-language phrases alone would
+pass most AI text.
+
+Three of the rules agree with how readers voted. Of two Stack Exchange answers to
+one question at similar length, the one with a paragraph over 150 words gets
+fewer votes in 62% of the pairs, the one with a praise word in 55% and the one
+with a sentence over 50 words in 54%. The other rules show no reliable link to votes, or occur too seldom to
+tell. They rest on style guides, on what expert editors cut and on reading
+their findings, so treat them as questions about a passage.
+
+Papers and encyclopedia articles run into the limits on length often; raise or
+disable `long-paragraph` and `long-sentence` there. `bare-comparison`,
+`unnamed-source` and `praise-word` ask for a fact that only someone who knows
+it can supply, so leave the finding open when nobody does.
+
 ## Typeset
 
 `std/typeset` holds conventions of setting text in American English, after
@@ -276,13 +327,12 @@ module with `--enable std/typeset`.
 
 ## AI text
 
-`std/ai-text` holds one rule, `ai-wording`, that scores the wording of a whole
-file. Its `weights` table lists 2,500 words and word pairs. Each entry that
+`std/ai-text` holds two rules on whole files. `ai-wording` scores the wording. Its `weights` table lists 2,500 words and word pairs. Each entry that
 the file's prose holds adds its weight once, however often it occurs: positive
 where language models use the word more than people do and negative where
 people use it more. The rule reports a file of at least `min-words` (100)
 prose words whose sum is above `max` (40), and its message names the words
-the file holds that weigh 4 or more, except words of one to three letters. Enable it with `--enable std/ai-text`.
+the file holds that weigh 4 or more, except words of one to three letters. Enable it with `--enable ai-wording`; [`slop`](#slop) adds whether the text needs editing.
 
 ```bash
 cat > notes.md <<'EOF'
@@ -299,7 +349,7 @@ EOF
 ```
 
 ```console
-$ satz lint notes.md --enable std/ai-text
+$ satz lint notes.md --enable ai-wording
 notes.md:1:1: warning [ai-wording] the wording scores 49.2, above 40, and reads like AI text: nobody, and nobody, afterward, honest
 ```
 
@@ -367,3 +417,40 @@ roughly = 6
 nobody = 5.7
 perhaps = -4.7
 ```
+
+### slop
+
+`ai-wording` says that a file reads like AI text and leaves open whether that
+is a problem. `slop` reports a file only if it also needs editing: its score is
+above `max` (40), and it holds at least `marks` (2) marks per 1,000 prose
+words. The marks are the patterns of [`std/clarity`](#clarity) from
+`packed-sentence` to `packed-cell` and from `comma-tail` to `stacked-hedge`.
+Enable it on its own, with std/clarity to name the places:
+
+```toml
+[lint]
+enable = ["slop", "std/clarity"]
+```
+
+The score and the marks are close to independent, so together they sort files:
+
+| | Few marks | Many marks |
+|---|---|---|
+| Score up to 40 | nothing to do | hard to read, whoever wrote it: std/clarity reports the places |
+| Score above 40 | reads like AI text and reads well enough: leave it, or check the facts | `slop`: edit this file first |
+
+On repository documents that neither rule was fitted on, `slop` reports 32% of
+457 credited to Claude Opus 5 or Fable 5 and later, 24% of 225 credited to Opus
+4.5 to 4.8 and none of 317 from 2022 or earlier. `ai-wording` reports 97%, 93%
+and none of the same files.
+
+Revise the whole document for its reader first, and lint afterwards. In a small
+test with ten documents, two blind readers always preferred a full revision to
+one that only worked through the findings, and both to the original. Run after
+a full revision, std/clarity still found overloaded sentences worth splitting. It
+does not see text in the wrong order, an undefined term or a missing step.
+
+Edit what the marks point at and leave the score alone. It hardly moves when a
+text gets better, and a model told to lower it swaps words without helping the
+reader. After an edit, check that every number, name and condition is still
+there and that no other rule reports more than before.

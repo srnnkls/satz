@@ -1,5 +1,5 @@
-//! The rules of `std/prose`, `std/prose-semantic`, `std/typeset` and
-//! `std/ai-text`.
+//! The rules of `std/prose`, `std/prose-semantic`, `std/typeset`,
+//! `std/clarity` and `std/ai-text`.
 
 use std::collections::BTreeMap;
 use std::sync::Arc;
@@ -216,6 +216,52 @@ fn wording_adds_the_weight_of_each_word_a_file_holds_once() {
     let quoted = "He wrote \"it sits\" and `sits` in one two three four five six.\n";
     assert_eq!(scores(-1.0, quoted), Vec::<String>::new());
     assert_eq!(scores(0.0, "It sits there.\n"), Vec::<String>::new());
+}
+
+#[test]
+fn slop_needs_the_wording_and_the_marks() {
+    let table = Table::Map(vec![("gizmo".to_owned(), "45".to_owned())]);
+    let pinned = [("min-words", 0.0), ("max", 40.0), ("marks", 100.0)];
+    let plan = only("slop", &pinned, &[("weights", table)]);
+    let found = findings(&plan, "Our gizmo spins; it hums; it stops.\n");
+    let messages: Vec<&str> = found.iter().map(Diagnostic::message).collect();
+    assert_eq!(
+        messages,
+        [
+            "reads like AI text (wording 45.0, above 40) and has 142.9 passages to edit per 1,000 words; std/clarity names them"
+        ]
+    );
+    for passes in [
+        "Our gizmo spins, hums and stops.\n",
+        "Our wheel spins; it hums; it stops.\n",
+        "Our gizmo spins; it hums; it stops. The rest of the old shed is quiet.\n",
+    ] {
+        assert!(findings(&plan, passes).is_empty(), "{passes}");
+    }
+}
+
+#[test]
+fn packed_sentences_count_what_joins_clauses() {
+    let plan = only("packed-sentence", &[], &[]);
+    for (text, count) in [
+        (
+            "It reads (one row at a time): it checks — then skips; it logs.\n",
+            1,
+        ),
+        ("It reads; it checks; it logs.\n", 1),
+        ("It reads; it checks: it logs.\n", 0),
+        (
+            "The API (HTTP) reads (JSON): it checks — it logs (UTC).\n",
+            0,
+        ),
+        (
+            "**Status:** done (on main)\n**Rows:** two; three\n**Size:** 5 — small\n",
+            0,
+        ),
+        ("It runs `a; b; c; d` and stops.\n", 0),
+    ] {
+        assert_eq!(findings(&plan, text).len(), count, "{text}");
+    }
 }
 
 #[test]

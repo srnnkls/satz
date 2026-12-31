@@ -79,6 +79,14 @@ $ printf 'This matters. The cache holds stale keys.\n' | satz lint - --enable st
 stdin.md:1:1: warning [salience-flag] the sentence declares its importance; state the consequence instead
 ```
 
+Find passages that are hard to read with `std/clarity`, and the files that read
+like unedited AI text with `slop`:
+
+```console
+$ printf 'It reads (row by row); it checks; it logs.\n' | satz lint - --enable std/clarity,slop
+stdin.md:1:1: warning [packed-sentence] semicolons, colons, dashes and brackets hold this sentence together; make it several sentences or a list
+```
+
 ## Documentation
 
 - [satz query](docs/query.md): the sq language, its node types, prose trees,

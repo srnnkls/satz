@@ -10,16 +10,19 @@ default: off
 params:
   min-words: 100
   ai-wording: {{max: 40}}
+  slop: {{max: 40, marks: 2}}
 data:
   weights: {{{t}}}
 ---
 
 # AI text
 
-One rule that scores a whole file's wording. No word in it is a tell: each
-shifts the score a little, and human writing holds plenty of words from both
-ends of the list. A finding is evidence that a file reads like AI text; it
-does not prove who wrote it.
+Two rules on whole files. `ai-wording` scores the wording. No word in it is a
+tell: each shifts the score a little, and human writing holds plenty of words
+from both ends of the list. A finding is evidence that a file reads like AI
+text; it does not prove who wrote it. `slop` adds the question the score leaves
+open, whether the text needs editing. Enable one of the two; the rules of
+std/clarity then name the places.
 
 ## ai-wording
 
@@ -74,6 +77,52 @@ Of course the harder part is "roughly" what we have, and `afterward` is code.
 {F}md
 Afterward the crew kept the whole plan. The harder part sits elsewhere, and nobody
 was honest about it.
+{F}
+
+## slop
+
+A file that reads like AI text and needs editing: its wording scores above
+`max`, and it holds at least `marks` marks per 1,000 prose words. The marks are
+the patterns of std/clarity that name a passage: packed and interrupted
+sentences, overlong list items and table cells, comments at the end of a
+sentence, additive openers, bare comparisons, unnamed sources and stacked
+hedges.
+
+The two measures are close to independent. A model's text with few marks reads
+well enough to leave alone, and a person's text with many is for std/clarity to
+report. Do not rewrite a text to lower its score: change what the marks point
+at, and look at the score afterwards.
+
+{F}sq
+(import std/clarity)
+(rule slop
+  :message "reads like AI text (wording {{@score.1}}, above {{$max}}) and has {{@rate.1}} passages to edit per 1,000 words; std/clarity names them"
+  :at @f
+  (row :table "weights" :key ?w) @row
+  (file :prosewords (>= $min-words) (sentence :prose (word ?w))) @f
+  (group @f
+    (sum :value @row @score (> $max))
+    (rate [(packed) (interrupted) (packed-items) (packed-cells) (tailed)
+           (additive) (bare) (unnamed) (hedged)]
+      @f @rate (>= $marks))))
+{F}
+
+### Matches
+
+{F}md min-words=0
+Afterward the crew kept the whole plan. The harder part sits elsewhere, and nobody
+was honest about it; the plan held; the crew agreed.
+{F}
+
+### Passes
+
+{F}md min-words=0
+Afterward the crew kept the whole plan. The harder part sits elsewhere, and nobody
+was honest about it.
+{F}
+
+{F}md min-words=0
+The plan is small; it holds; it fits.
 {F}
 ''')
 print(len(v))

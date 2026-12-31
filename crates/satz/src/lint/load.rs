@@ -24,8 +24,9 @@ const STD: [(&str, &str); 4] = [
 /// satz's std modules that read prose trees, which only a build with the
 /// `prose` feature parses.
 #[cfg(feature = "prose")]
-const PROSE_STD: [(&str, &str); 5] = [
+const PROSE_STD: [(&str, &str); 6] = [
     ("ai-text", include_str!("../../std/ai-text.md")),
+    ("clarity", include_str!("../../std/clarity.md")),
     ("cohesion", include_str!("../../std/cohesion.md")),
     ("prose", include_str!("../../std/prose.md")),
     (

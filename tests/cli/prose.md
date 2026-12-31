@@ -43,10 +43,18 @@ typeset.md:3:35: warning [bold-emphasis] bold in running text; emphasize through
 `std/ai-text` scores a whole file's wording against a weighted table and names the listed words that weigh most. Words people use more pull the score down, and a file under `min-words` is left alone.
 
 ```scrut
-$ printf '# Notes\n\nAfterward the crew kept the whole plan. The harder part sits elsewhere, and nobody was honest about it.\n' > ai.md && printf '# Notes\n\nHowever, there are various reasons to keep the plan, or not. Perhaps it was sound.\n' > human.md && printf '[lint.config.ai-wording]\nmin-words = 10\n' > satz.toml && satz lint ai.md human.md --enable std/ai-text
+$ printf '# Notes\n\nAfterward the crew kept the whole plan. The harder part sits elsewhere, and nobody was honest about it.\n' > ai.md && printf '# Notes\n\nHowever, there are various reasons to keep the plan, or not. Perhaps it was sound.\n' > human.md && printf '[lint.config.ai-wording]\nmin-words = 10\n' > satz.toml && satz lint ai.md human.md --enable ai-wording
 ai.md:1:1: warning [ai-wording] the wording scores 54.2, above 40, and reads like AI text: nobody, and nobody, afterward, honest
 ```
 
 ```scrut
-$ printf '' > satz.toml && satz lint ai.md --enable std/ai-text
+$ printf '' > satz.toml && satz lint ai.md --enable ai-wording
+```
+
+`slop` reports such a file only when it also holds passages to edit, and `std/clarity` names them. The same wording without them passes.
+
+```scrut
+$ printf '\nIt needs little (one person): the rest waits; the crew agrees; nobody objects.\n' | cat ai.md - > packed.md && printf '[lint.config.slop]\nmin-words = 10\n' > satz.toml && satz lint ai.md packed.md --enable slop,std/clarity --disable duplicate-content
+packed.md:1:1: warning [slop] reads like AI text (wording 57.9, above 40) and has 31.2 passages to edit per 1,000 words; std/clarity names them
+packed.md:5:1: warning [packed-sentence] semicolons, colons, dashes and brackets hold this sentence together; make it several sentences or a list
 ```
