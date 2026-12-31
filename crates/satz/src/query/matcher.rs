@@ -8,6 +8,7 @@ use std::cell::{OnceCell, RefCell};
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::ops::Range;
 use std::rc::Rc;
+use std::sync::Arc;
 use std::time::UNIX_EPOCH;
 
 use super::group::Group;
@@ -19,8 +20,11 @@ use super::pattern::{
 use super::phrase::Phrases;
 use super::view::View;
 use super::{Attribute, Environment, Query, RunError, Table};
-use crate::prose::{STOPWORDS, content_words, find_word, mattr, tokens, word_runs};
+use crate::prose::{
+    STOPWORDS, content_words, find_word, letter_runs, mattr, number_blind, tokens, word_runs,
+};
 use crate::similarity::{Embedding, EmbeddingError, Shingles, lowercase, runs};
+use crate::tree::Source;
 
 /// How many joined bindings a run may produce.
 pub(super) const MAX_BINDINGS: usize = 100_000;
@@ -166,6 +170,10 @@ pub(super) struct Matcher<'q, 't> {
     vectors: HashMap<String, Option<Rc<Embedding>>>,
     /// The sentences of each file, by the file's position.
     sentences: RefCell<HashMap<usize, Rc<Sentences>>>,
+    /// The number-blind keys of the words of the tables `(new …)` reads.
+    known: RefCell<HashMap<String, BTreeSet<String>>>,
+    /// Where each word of a source text stands first.
+    firsts: RefCell<HashMap<*const Source, Rc<HashMap<String, usize>>>>,
     stopwords: OnceCell<BTreeSet<String>>,
     /// The stopwords of the data tables defined keys read, by table.
     tables: RefCell<HashMap<String, Rc<BTreeSet<String>>>>,
@@ -199,6 +207,8 @@ impl<'q, 't> Matcher<'q, 't> {
             shingles: HashMap::new(),
             vectors: HashMap::new(),
             sentences: RefCell::new(HashMap::new()),
+            known: RefCell::new(HashMap::new()),
+            firsts: RefCell::new(HashMap::new()),
             stopwords: OnceCell::new(),
             tables: RefCell::new(HashMap::new()),
             failure: None,
@@ -857,7 +867,8 @@ impl<'q, 't> Matcher<'q, 't> {
             if let Some(name) = c.relate.score() {
                 scores.push((format!("@{name}"), score.to_string()));
             }
-            if let (Relate::Word | Relate::Gap(_), Some(capture)) = (c.relate, c.capture)
+            if let (Relate::Word | Relate::Gap(_) | Relate::New(_), Some(capture)) =
+                (c.relate, c.capture)
                 && let Some(range) = find_word(&c.value, value)
                 && let Some(source) = self.prose_source(c.at, range)
             {
@@ -900,6 +911,10 @@ impl<'q, 't> Matcher<'q, 't> {
             Relate::Within => value == bound || dotted_prefix(value, bound),
             Relate::Word => find_word(value, bound).is_some(),
             Relate::Gap(_) => return self.gap(c.at, value, bound),
+            Relate::New(table) => {
+                self.is_new(c.at, value, bound)
+                    && !table.as_ref().is_some_and(|table| self.known(table, bound))
+            }
             Relate::Similarity(similarity) => return self.similar(similarity, value, bound),
         };
         holds.then_some(0.0)
@@ -926,6 +941,58 @@ impl<'q, 't> Matcher<'q, 't> {
             })?
         };
         Some(f64::from(u32::try_from(here - before).ok()?))
+    }
+
+    /// Whether `prose`, that of node `at`, holds `word` once and its file
+    /// holds it nowhere before that, neither in the singular nor in the
+    /// plural.
+    fn is_new(&self, at: usize, prose: &str, word: &str) -> bool {
+        let Some(place) = find_word(prose, word) else {
+            return false;
+        };
+        let source = self.view.node(at).origin.source();
+        let Some(place) = self.prose_source(at, place) else {
+            return false;
+        };
+        if !word.chars().all(char::is_alphabetic) {
+            let before = source.text().get(..place.start);
+            return before.is_some_and(|text| find_word(text, word).is_none());
+        }
+        let stem = number_blind(word);
+        let here = letter_runs(prose).filter(|&(_, run)| number_blind(run) == stem);
+        here.count() == 1
+            && self
+                .first_places(source)
+                .get(&stem)
+                .is_none_or(|&first| first >= place.start)
+    }
+
+    /// Whether data table `table` holds `word`, its singular or its plural.
+    fn known(&self, table: &str, word: &str) -> bool {
+        if let Some(words) = self.known.borrow().get(table) {
+            return words.contains(&number_blind(word));
+        }
+        let words = self.table_words(table);
+        let words: BTreeSet<String> = words.iter().map(|w| number_blind(w)).collect();
+        let holds = words.contains(&number_blind(word));
+        self.known.borrow_mut().insert(table.to_owned(), words);
+        holds
+    }
+
+    /// Where each word of `source`, its singular and plural taken as one,
+    /// stands first.
+    fn first_places(&self, source: &Arc<Source>) -> Rc<HashMap<String, usize>> {
+        let key = Arc::as_ptr(source);
+        if let Some(found) = self.firsts.borrow().get(&key) {
+            return Rc::clone(found);
+        }
+        let mut first = HashMap::new();
+        for (at, run) in letter_runs(source.text()) {
+            first.entry(number_blind(run)).or_insert(at);
+        }
+        let found = Rc::new(first);
+        self.firsts.borrow_mut().insert(key, Rc::clone(&found));
+        found
     }
 
     /// The sentences of the file holding node `at`.
@@ -1453,7 +1520,7 @@ impl NearIndex<'_> {
     }
 }
 
-/// Bindings by the words of the text a `(word ?x)` or `(gap ?x)` constraint
+/// Bindings by the words of the text a `(word ?x)`, `(gap ?x)` or `(new ?x)` constraint
 /// compares with a variable the rows they join bind.
 struct WordIndex<'q> {
     name: &'q str,
@@ -1473,7 +1540,8 @@ impl<'q> WordIndex<'q> {
         bindings: &[Binding<'q>],
         counts_repeats: bool,
     ) -> Option<Self> {
-        let worded = |c: &Constraint<'q>| matches!(c.relate, Relate::Word | Relate::Gap(_));
+        let worded =
+            |c: &Constraint<'q>| matches!(c.relate, Relate::Word | Relate::Gap(_) | Relate::New(_));
         let (row, first) = (row?, bindings.first()?);
         let name = first
             .unequal

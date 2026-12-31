@@ -9,6 +9,8 @@ satz embeds four lint modules whose rules run by default under
   say nothing
 - [`std/document`](#document) on the layout of a page: lists without an
   introduction, headings with a second part
+- [`std/grammar`](#grammar) on who acts in a sentence, where it starts and what it
+  takes as known
 - [`std/typeset`](#typeset) on typesetting conventions
 - [`std/ai-text`](#ai-text), a learned score for wording that reads like AI text
 
@@ -27,6 +29,7 @@ turns rules off and `enable` turns opt-in ones on.
 | `std/cohesion`, off by default | see [Cohesion](#cohesion) | `min-words` (300), a threshold per rule |
 | `std/clarity`, off by default | see [Clarity](#clarity); defines `packed`, `interrupted`, `packed-items`, `packed-cells`, `tailed`, `additive`, `bare`, `unnamed`, `hedged`, `eased`, `coloned`, `dashed`, `negated`, `denied`, `announced`, `semicoloned`, `bracketed`, `absolute` | `min-words` (300), a `max` for each rule on length or on a rate, `wordy` and `praise` tables, [phrase tables](#phrase-tables) |
 | `std/document`, off by default | see [Document](#document) | `min-words` (300), `max` for `bare-section` and `split-heading`, `plain` table |
+| `std/grammar`, off by default | see [Grammar](#grammar); defines `acting`, `consequence`, `absent`, `unmet` | `min-words` (300), `min-places` (2), a `max` for each habit, `act`, `person`, `det` and `familiar` tables |
 | `std/typeset`, off by default | see [Typeset](#typeset) | `caps-words` table |
 | `std/ai-text`, off by default | `ai-wording`, `slop` | `min-words` (100; 300 for `slop`), `max` (40), `marks` (10, `slop` only), `weights` table |
 
@@ -404,6 +407,39 @@ disable the rule there.
 The other three report every place. They follow the style guides of Microsoft and
 Google (`single-step`), GitLab and Red Hat (`stacked-callout`) and RFC 2606
 (`invented-domain`).
+
+## Grammar
+
+`std/grammar` holds rules on the relation between the parts of a sentence, and
+between a sentence and the text before it. It is off by default; enable it with
+`--enable std/grammar`. The columns give the share of documents with a finding,
+in the pages and documents of the tables above. The limits were set on others.
+
+| Rule | Reports | Change | Praised | Human | Opus 5 |
+|---|---|---|---|---|---|
+| `acting-thing` | a thing with a verb for people: "the gate refuses", "the response carries", above 0.75 per 1,000 words | say what happens, or who does it | 3.6% | 0.5% | 49% |
+| `trailing-so` | a consequence at the end of a sentence: ", so the second call is free", above 2.25 | cut the ones a reader sees anyway, give the others a sentence | 6.3% | 2.3% | 32% |
+| `absent-subject` | "nothing reads the file", "no job waits", above 1.5 | say what does happen | 1.0% | 2.8% | 26% |
+| `unmet-noun` | "the gate" in a text that has mentioned no gate, above 3 | say which one, or introduce it | 0.3% | 7.0% | 16% |
+| `needless-own` | "the parser's own table" | cut "own" | 3.0% | 1.4% | 29% |
+| `what-cleft` | "the lock is what keeps the order" | "the lock keeps the order" | 0.3% | 0.5% | 8.0% |
+| `verdict-opener` | a sentence that opens "That is a" | join it to the one before, or cut the verdict | 3.0% | 0 | 8.4% |
+
+The first four report a habit and need two places at least, `min-places`. Two of
+the four habits in one document are rare among people: 1.0% of the praised and
+0.5% of the human documents have them, against 39% of Claude's.
+
+The rules read a determiner, the words after it and the verb's `-s`, without a
+parser. Plural subjects and past tenses escape them. The verbs of `acting-thing`
+are in the `act` table and the subjects it leaves out in `person`. `unmet-noun`
+leaves out the nouns of `familiar`, about 420 that people write "the" before
+without introducing them, such as the browser or the caller. Add those of your
+project in `[lint.data]`:
+
+```toml
+[lint.data]
+familiar = ["ledger", "tenant"]
+```
 
 ## Typeset
 

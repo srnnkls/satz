@@ -93,6 +93,45 @@ pub(crate) fn find_word(text: &str, word: &str) -> Option<Range<usize>> {
         })
 }
 
+/// The runs of letters in `text` and where each starts, a new one at a
+/// capital after a small letter, as in `openFile`.
+pub(crate) fn letter_runs(text: &str) -> impl Iterator<Item = (usize, &str)> {
+    let mut rest = text.char_indices().peekable();
+    std::iter::from_fn(move || {
+        let (start, first) = rest.find(|(_, c)| c.is_alphabetic())?;
+        let mut last = first;
+        let mut end = start + first.len_utf8();
+        while let Some(&(at, c)) = rest.peek() {
+            if !c.is_alphabetic() || (last.is_lowercase() && c.is_uppercase()) {
+                break;
+            }
+            last = c;
+            end = at + c.len_utf8();
+            rest.next();
+        }
+        Some((start, &text[start..end]))
+    })
+}
+
+/// A key that an English noun's singular and plural share: `word` in lower
+/// case without a plural ending or a final `e`, as `cas` for `case` and
+/// `cases`.
+pub(crate) fn number_blind(word: &str) -> String {
+    let mut word = word.to_lowercase();
+    if word.len() > 4 && word.ends_with("ies") {
+        word.truncate(word.len() - 3);
+        word.push('y');
+        return word;
+    }
+    if word.len() > 3 && word.ends_with('s') && !word.ends_with("ss") {
+        word.pop();
+    }
+    if word.len() > 3 && word.ends_with('e') {
+        word.pop();
+    }
+    word
+}
+
 /// Whether `c` is a letter, digit or `_`, as in a whole word.
 fn is_word(c: char) -> bool {
     c.is_alphanumeric() || c == '_'

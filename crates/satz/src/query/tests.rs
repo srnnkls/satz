@@ -3329,6 +3329,47 @@ mod prose_aggregates {
     }
 
     #[test]
+    fn new_holds_a_word_the_file_did_not_hold_before() {
+        let env = Environment::new(UNIX_EPOCH);
+        let query = "(sentence :prose /\\bthe (?<w>[a-z]+)/ :prose (new ?w) @m) @s";
+        let new = |text: &str| -> Vec<String> {
+            let found = rows(query, text, &env);
+            assert!(found.iter().all(|row| !row.spans("m").is_empty()));
+            let words = found.iter().filter_map(|row| row.vars.get("w").cloned());
+            words.collect()
+        };
+        assert_eq!(new("A queue holds jobs. Then the gate opens.\n"), ["gate"]);
+        assert_eq!(
+            new("---\ntitle: Runs\n---\nThen the gate opens.\n"),
+            ["gate"]
+        );
+        for known in [
+            "# Gates\n\nThen the gate opens.\n",
+            "```sh\nopenGate --now\n```\n\nThen the gate opens.\n",
+            "Set `max_gates` first. Then the gate opens.\n",
+            "| Gate |\n|---|\n| a |\n\nThen the gate opens.\n",
+            "With a gate in place, the gate opens.\n",
+            "---\ntitle: The gate\n---\nThen the gate opens.\n",
+            "Some cases differ. Then the case closes.\n",
+        ] {
+            assert_eq!(new(known), Vec::<String>::new(), "{known}");
+        }
+        let query = query.replace("(new ?w)", "(new ?w \"familiar\")");
+        let read = Query::read(&query, &Schema::core(), None).unwrap();
+        let text = prose_corpus("Then the gates open and the browsers load.\n");
+        assert!(matches!(
+            read.run(&text, &env),
+            Err(RunError::MissingTable(table)) if table == "familiar"
+        ));
+        let mut env = Environment::new(UNIX_EPOCH);
+        env.data.insert(
+            "familiar".to_owned(),
+            Table::List(vec!["Browser".to_owned()]),
+        );
+        assert_eq!(read.run(&text, &env).unwrap().len(), 1);
+    }
+
+    #[test]
     fn group_forms_reject_what_they_cannot_read() {
         for (query, want) in [
             (
@@ -3351,6 +3392,8 @@ mod prose_aggregates {
             ),
             ("(file :path ?p) @f (group @f (let @r ?p))", "?p"),
             ("(paragraph :prose (gap ?w @d)) @p", "sentence"),
+            ("(sentence :text (new ?w)) @s", ":prose"),
+            ("(sentence :prose (new \"gate\")) @s", "?variable"),
             ("(file :mattr-50 (> 0.7)) @f", ":mattr-50"),
             ("(define :words (mattr :prose 5)) (file) @f", "schema"),
             ("(define :v (mattr :prose 0)) (file) @f", "positive"),

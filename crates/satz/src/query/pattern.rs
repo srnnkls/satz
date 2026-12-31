@@ -390,6 +390,9 @@ pub(super) enum Relate {
     /// of the file holds; the score capture, and its offset, is how many
     /// sentences back.
     Gap(Option<(String, usize)>),
+    /// The variable's value as a word of `:prose` that stands there once,
+    /// nowhere in the file before it, and not in the data table named.
+    New(Option<String>),
     Similarity(Similarity),
 }
 

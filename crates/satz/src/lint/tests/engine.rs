@@ -786,7 +786,8 @@ fn invalid_settings_fail_to_compile() {
     let unknown = compile_error(disabled).to_string();
     assert!(
         unknown.starts_with("no rule no-such-rule; valid: ")
-            && unknown.contains("duplicate-content outdated-reference")
+            && unknown.contains("duplicate-content acting-thing")
+            && unknown.contains("verdict-opener outdated-reference")
             && unknown.contains("similar-content semantic-content duplicate-heading"),
         "{unknown}"
     );

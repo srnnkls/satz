@@ -250,6 +250,11 @@ Compared with a variable:
   and some earlier sentence of the file holds it too; `@d` captures how many
   sentences back the last one is. `(sentence :prose /\b(?<w>[a-z]{4,})\b/
   :prose (gap ?w @d))` measures every recurring word.
+- `(new ?w)`, on `:prose` only, holds the word `?w` once, and the file holds it
+  nowhere before that: not in a heading, a table, code or the frontmatter, and
+  neither in the singular nor in the plural. `(new ?w "table")` also leaves out
+  the words of a data table. `(sentence :prose /\bthe (?<w>[a-z]+)\./
+  :prose (new ?w))` finds a closing "the gate" that no earlier line prepared.
 - `(covers ?x)` is it or a dotted prefix of it: `code.style` covers
   `code.style.go`.
 - `(within ?x)` is it or a dotted extension of it: `code.style.go` lies within
@@ -315,6 +320,7 @@ value    := string | word | number | range | /regexp/ | #"regexp" | ?variable
           | "(" "word" (?variable | string) ")"  ; on :prose
           | "(" "phrase" (table | string) ")" | "(" "not" "(" "phrase" (table | string) ")" ")"  ; on :prose
           | "(" "gap" ?variable capture? ")"  ; on a sentence's :prose
+          | "(" "new" ?variable (table | string)? ")"  ; on :prose
           | "(" ("near" | "overlap" | "similar") ?variable threshold capture? ")"
 comparison := ">" | ">=" | "<" | "<=" | "older"  ; older takes a number or $param
 expr     := number | $param | ?variable | arith

@@ -585,6 +585,8 @@ pub struct Query {
     keys: BTreeMap<String, Metric>,
     /// The data tables `(phrase …)` tests read.
     phrases: BTreeSet<String>,
+    /// The data tables `(new …)` tests read.
+    known: BTreeSet<String>,
     /// The data tables of the modules a query outside a module imports,
     /// which stand in for tables the environment lacks.
     tables: BTreeMap<String, Table>,
@@ -887,6 +889,7 @@ impl Query {
             .keys
             .values()
             .filter_map(Metric::table)
+            .chain(self.known.iter().map(String::as_str))
             .find(|table| self.table(environment, table).is_none())
         {
             return Err(RunError::MissingTable(table.to_owned()));

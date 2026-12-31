@@ -55,6 +55,8 @@ pub(crate) struct Reader<'s> {
     pub(super) read_keys: BTreeMap<String, Metric>,
     /// The data tables the query's `(phrase …)` tests read.
     phrases: BTreeSet<String>,
+    /// The data tables `(new …)` tests read.
+    known: BTreeSet<String>,
     /// The data tables of the imported modules.
     pub(super) tables: BTreeMap<String, Table>,
 }
@@ -94,6 +96,7 @@ impl<'s> Reader<'s> {
             keys: BTreeMap::new(),
             read_keys: BTreeMap::new(),
             phrases: BTreeSet::new(),
+            known: BTreeSet::new(),
             tables: BTreeMap::new(),
         }
     }
@@ -118,14 +121,20 @@ impl<'s> Reader<'s> {
         token
     }
 
-    /// Reads the patterns up to `end` into a checked query.
-    pub(crate) fn query(&mut self, end: Kind) -> Result<Query, ReadError> {
+    /// Forgets what the query read before bound and named.
+    fn reset(&mut self) {
         self.captures.clear();
         self.values.clear();
         self.numbers.clear();
         self.read_keys.clear();
         self.phrases.clear();
+        self.known.clear();
         self.semantic = false;
+    }
+
+    /// Reads the patterns up to `end` into a checked query.
+    pub(crate) fn query(&mut self, end: Kind) -> Result<Query, ReadError> {
+        self.reset();
         let start = self.peek().pos;
         let mut members = Vec::new();
         let mut absent = Vec::new();
@@ -210,6 +219,7 @@ impl<'s> Reader<'s> {
             unit: self.schema.unit().cloned(),
             keys: std::mem::take(&mut self.read_keys),
             phrases: std::mem::take(&mut self.phrases),
+            known: std::mem::take(&mut self.known),
             tables: BTreeMap::new(),
             edits,
             predicates: if self.clause {
@@ -940,10 +950,11 @@ impl<'s> Reader<'s> {
                 (value, false, Some(Relate::Word))
             }
             "gap" => return self.gap(key, &form),
+            "new" => return self.new_word(key, &form),
             _ => {
                 return Err(unexpected(
                     &form,
-                    "not, after, before, contains, covers, word, phrase, gap, near, overlap, similar, older, a comparison or arithmetic, as in (not ?x), (near ?t 0.7), (> 500) or (+ ?l 1)",
+                    "not, after, before, contains, covers, word, phrase, gap, new, near, overlap, similar, older, a comparison or arithmetic, as in (not ?x), (near ?t 0.7), (> 500) or (+ ?l 1)",
                 ));
             }
         };
@@ -952,6 +963,33 @@ impl<'s> Reader<'s> {
             return Err(unexpected(&close, &format!(") closing ({name}")));
         }
         self.valued(key, value, negate, relate)
+    }
+
+    /// Reads `?w "table")` of `:prose (new ?w "table")` after its `form`.
+    fn new_word(&mut self, key: Token, form: &Token) -> Result<Attr, ReadError> {
+        if key.text != "prose" {
+            return Err(ReadError::syntax(
+                form.pos,
+                format!("(new ...) reads words of :prose, not :{}", key.text),
+            )
+            .with_hint("e.g. (sentence :prose /the (?<w>\\w+)/ :prose (new ?w))"));
+        }
+        let value = self.next();
+        if value.kind != Kind::Var {
+            return Err(unexpected(&value, "a ?variable, as in (new ?w)"));
+        }
+        let table = if matches!(self.peek().kind, Kind::String | Kind::Symbol) {
+            let table = self.next().text;
+            self.known.insert(table.clone());
+            Some(table)
+        } else {
+            None
+        };
+        let close = self.next();
+        if close.kind != Kind::Close {
+            return Err(unexpected(&close, ") closing (new)"));
+        }
+        self.valued(key, value, false, Some(Relate::New(table)))
     }
 
     /// Reads `?w @d)` of `:prose (gap ?w @d)` after its `form`.

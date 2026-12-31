@@ -75,6 +75,19 @@ page.md:10:4: warning [single-step] a numbered list with one item; write a sente
 page.md:14:5: warning [invented-domain] somebody may own this made-up domain; use example.com, example.org or example.net
 ```
 
+## Grammar
+
+`std/grammar` reports relations: a thing that acts like a person, a noun with "the" that no earlier line prepared. Its first four rules report a habit, from two places on.
+
+```scrut
+$ printf '# Builds\n\nThe second gate refuses unsigned builds. The response carries a header, so the client is ready.\n\nEach job waits for the ledger. The lock is what keeps the order.\n' > builds.md && printf '[lint.config.acting-thing]\nmin-words = 5\n[lint.config.unmet-noun]\nmin-words = 5\nmin-places = 1\n' > satz.toml && satz lint builds.md --enable std/grammar
+builds.md:3:1: warning [acting-thing] "refuses" has a thing as its subject, a habit in this file (66.7 per 1,000 words); say what happens, or who does it
+builds.md:3:42: warning [acting-thing] "carries" has a thing as its subject, a habit in this file (66.7 per 1,000 words); say what happens, or who does it
+builds.md:5:1: warning [unmet-noun] "the ledger", but the file has not mentioned one, a habit here (66.7 per 1,000 words); say which it is, or introduce it
+builds.md:5:32: warning [unmet-noun] "the lock", but the file has not mentioned one, a habit here (66.7 per 1,000 words); say which it is, or introduce it
+builds.md:5:41: warning [what-cleft] the frame "is what" delays the verb; make its subject act, as in "the lock keeps the order"
+```
+
 ## AI text
 
 `std/ai-text` scores a whole file's wording against a weighted table and names the listed words that weigh most. Words people use more pull the score down, and a file under `min-words` is left alone.
