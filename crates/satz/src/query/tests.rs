@@ -2802,6 +2802,116 @@ mod prose_aggregates {
         }
     }
 
+    #[test]
+    fn a_joined_word_matches_the_sentences_a_written_one_matches() {
+        let text = "Isn't it C++? The re-run ISN'T done.\n\nRather  than wait, run it. \
+                    Rather, than that.\n\nNaïve K9 users run-on: it is.\n";
+        let words = [
+            "isn't",
+            "isn't it",
+            "c++",
+            "re-run",
+            "run",
+            "rather than",
+            "naïve",
+            "k9",
+            "than",
+            "it",
+            "is",
+            "it is",
+            "absent",
+            "run absent",
+            "?",
+            "-",
+            "",
+        ];
+        let table = |word: &str| Table::Map(vec![(word.to_owned(), "1".to_owned())]);
+        let sentences = |rows: &[Row]| -> Vec<Capture> {
+            rows.iter().map(|row| row.captures["s"].clone()).collect()
+        };
+        let mut found = 0;
+        for word in words {
+            let mut env = Environment::new(october_fifth());
+            env.data = BTreeMap::from([("words".to_owned(), table(word))]);
+            let joined = rows(
+                r#"(row :table "words" :key ?w) (sentence :prose (word ?w)) @s"#,
+                text,
+                &env,
+            );
+            let written = if word.trim().is_empty() {
+                Vec::new()
+            } else {
+                let query = format!("(sentence :prose (word {word:?})) @s");
+                rows(&query, text, &Environment::new(october_fifth()))
+            };
+            assert_eq!(sentences(&joined), sentences(&written), "{word:?}");
+            found += joined.len();
+        }
+        assert!(found > 12, "{found}");
+    }
+
+    #[test]
+    fn files_run_together_give_the_rows_of_each_alone() {
+        let mut tree = prose_corpus("Tea sits here. It sits.\n");
+        let root = tree.root().id();
+        for (name, text) in [
+            (
+                "b.md",
+                "| Tea | b |\n|---|---|\n| Tea | d |\n\nCoffee and tea sit. Two words.\n",
+            ),
+            (
+                "c.md",
+                "# Tea\n\nOne. Two. Three.\n\nThe coffee sits, tea too.\n",
+            ),
+            ("d.md", "Nothing.\n"),
+        ] {
+            let file = Markdown::new()
+                .with_prose()
+                .parse(&Arc::new(Source::new(name, text)));
+            tree.graft(root, file).unwrap();
+        }
+        let entry = |k: &str, v: &str| (k.to_owned(), v.to_owned());
+        let mut env = Environment::new(october_fifth());
+        env.data = BTreeMap::from([(
+            "words".to_owned(),
+            Table::Map(vec![
+                entry("tea", "2"),
+                entry("coffee", "-1"),
+                entry("sits", "4"),
+            ]),
+        )]);
+        for (query, found) in [
+            (
+                r#"(row :table "words" :key ?w) @r (file (sentence :prose (word ?w)) @s) @f"#,
+                8,
+            ),
+            (
+                r#"(row :table "words" :key ?w) @r (file (sentence :prose (word ?w))) @f
+                   (row :table "words" :key ?w @high :value (>= 2))?
+                   (group @f (sum :value @r @n) (join @high "{@high}" " " @words))"#,
+                3,
+            ),
+            (
+                r#"(row :table "words" :key ?w :node ?n @n) (file (sentence :prose (word ?w)) @s) @f"#,
+                8,
+            ),
+            (
+                "(row :prosewords ?n) @r (file (sentence :prosewords ?n) @s) @f",
+                2,
+            ),
+        ] {
+            let query = Query::read(query, &Schema::core(), None).unwrap();
+            assert!(query.file_local());
+            let alone: Vec<Row> = tree
+                .root()
+                .children()
+                .flat_map(|file| query.run_in_file(&tree, &env, file.id()).unwrap())
+                .collect();
+            assert_eq!(query.run_by_file(&tree, &env).unwrap(), alone);
+            assert_eq!(alone.len(), found, "{alone:?}");
+        }
+    }
+
     fn five_hundred_words_three_rather_than_sentences() -> String {
         let mut text = String::from(
             "We chose this rather than that. Use tea rather than coffee rather than juice. Walk rather than run.",

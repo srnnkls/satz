@@ -3,6 +3,7 @@
 //! Document order, memos and relation caches live here, per run; the tree
 //! is only read.
 
+use std::borrow::Cow;
 use std::cell::{OnceCell, RefCell};
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::ops::Range;
@@ -16,7 +17,7 @@ use super::pattern::{
 };
 use super::view::View;
 use super::{Attribute, Environment, Query, RunError, Table};
-use crate::prose::{STOPWORDS, content_words, find_word, mattr, tokens};
+use crate::prose::{STOPWORDS, content_words, find_word, mattr, tokens, word_runs};
 use crate::similarity::{Embedding, EmbeddingError, Shingles, lowercase, words};
 
 /// How many joined bindings a run may produce.
@@ -42,6 +43,27 @@ impl<'q> Binding<'q> {
         }
     }
 
+    fn is_empty(&self) -> bool {
+        self.captures.is_empty()
+            && self.vars.is_empty()
+            && self.spans.is_empty()
+            && self.unequal.is_empty()
+    }
+
+    /// The binding with every position moved by `to`.
+    fn moved(mut self, to: impl Fn(usize) -> usize) -> Self {
+        for at in self.captures.values_mut().flatten() {
+            *at = to(*at);
+        }
+        for (at, _) in self.spans.values_mut().flatten() {
+            *at = to(*at);
+        }
+        for constraint in &mut self.unequal {
+            constraint.at = to(constraint.at);
+        }
+        self
+    }
+
     fn capture(mut self, name: Option<&'q str>, at: usize) -> Self {
         if let Some(name) = name {
             self.captures.entry(name).or_default().push(at);
@@ -61,7 +83,7 @@ impl<'q> Binding<'q> {
 #[derive(Debug, Clone)]
 struct Constraint<'q> {
     name: &'q str,
-    value: String,
+    value: Rc<str>,
     relate: &'q Relate,
     /// The node whose value is constrained, and the value capture that
     /// records where a `(word …)` matched in it.
@@ -71,6 +93,10 @@ struct Constraint<'q> {
 
 /// Bindings of one node to one pattern, shared between memo and callers.
 type Matches<'q> = Rc<[Binding<'q>]>;
+
+/// The bindings of patterns to data rows, by pattern id, with positions
+/// from the start of the data. They are the same beside every file.
+pub(super) type DataRows<'q> = HashMap<usize, Vec<Binding<'q>>>;
 
 /// A file's sentences in document order, and the sentences each word
 /// stands in, by their order.
@@ -84,6 +110,7 @@ pub(super) struct Matcher<'q, 't> {
     pub(super) env: &'q Environment,
     pub(super) view: View<'t>,
     kinds: HashMap<&'t str, Vec<usize>>,
+    pub(super) data_rows: DataRows<'q>,
     memo: HashMap<(usize, usize), Matches<'q>>,
     reached: HashMap<(RelationKind, usize), Rc<[usize]>>,
     linkers: Option<HashMap<usize, Vec<usize>>>,
@@ -110,6 +137,7 @@ impl<'q, 't> Matcher<'q, 't> {
             env,
             view,
             kinds,
+            data_rows: DataRows::new(),
             memo: HashMap::new(),
             reached: HashMap::new(),
             linkers: None,
@@ -153,7 +181,12 @@ impl<'q, 't> Matcher<'q, 't> {
             }
         };
         let mut out = Vec::new();
-        for at in candidates {
+        let start = self.view.data;
+        let shared = !implicit && pattern.reads_one_row();
+        for &at in &candidates {
+            if shared && at >= start {
+                break;
+            }
             for binding in self.at(pattern, at)?.iter() {
                 let mut binding = binding.clone();
                 if implicit {
@@ -161,6 +194,18 @@ impl<'q, 't> Matcher<'q, 't> {
                 }
                 out.push(binding);
             }
+        }
+        if shared {
+            if !self.data_rows.contains_key(&pattern.id) {
+                let mut found = Vec::new();
+                for &at in candidates.iter().filter(|&&at| at >= start) {
+                    let matches = self.at(pattern, at)?;
+                    found.extend(matches.iter().map(|b| b.clone().moved(|at| at - start)));
+                }
+                self.data_rows.insert(pattern.id, found);
+            }
+            let found = &self.data_rows[&pattern.id];
+            out.extend(found.iter().map(|b| b.clone().moved(|at| at + start)));
         }
         Ok(out)
     }
@@ -200,21 +245,36 @@ impl<'q, 't> Matcher<'q, 't> {
         optional: bool,
     ) -> Result<Vec<Binding<'q>>, RunError> {
         let bindings = self.everywhere(member, false)?;
+        if let [row] = rows.as_slice()
+            && row.is_empty()
+            && !bindings.is_empty()
+        {
+            for _ in &bindings {
+                self.produce()?;
+            }
+            return Ok(bindings);
+        }
         let index = Index::new(&bindings, shared(&rows, &bindings));
-        let near = if index.keys.is_empty() {
-            self.near_index(&rows, &bindings)
+        let (near, words) = if index.keys.is_empty() {
+            (
+                self.near_index(&rows, &bindings),
+                WordIndex::new(&rows, &bindings),
+            )
         } else {
-            None
+            (None, None)
         };
         let mut next = Vec::new();
         for row in rows {
-            let candidates = match &near {
-                Some(near) => {
+            let candidates = match (&near, &words) {
+                (Some(near), _) => {
                     let text = row.vars.get(near.name).cloned().unwrap_or_default();
                     let shingles = self.shingle(&text);
                     near.candidates(&shingles)
                 }
-                None => index.candidates(&row),
+                (None, Some(words)) => words
+                    .candidates(&row)
+                    .unwrap_or_else(|| index.candidates(&row)),
+                (None, None) => index.candidates(&row),
             };
             let mut matched = false;
             for b in candidates {
@@ -258,8 +318,7 @@ impl<'q, 't> Matcher<'q, 't> {
                 .find(|c| c.name == name && c.relate.shingled());
             match constraint {
                 Some(c) => {
-                    let value = c.value.clone();
-                    for shingle in self.shingle(&value).iter() {
+                    for shingle in self.shingle(&c.value).iter() {
                         near.postings.entry(shingle.to_owned()).or_default().push(i);
                     }
                 }
@@ -415,7 +474,7 @@ impl<'q, 't> Matcher<'q, 't> {
         let mut bound = match &attr.check {
             Check::Groups { regex, groups } => {
                 let text = if attr.key == "matches" {
-                    Some(self.view.node(at).text.clone())
+                    Some(Cow::from(&self.view.node(at).text))
                 } else {
                     self.value(at, &attr.key)
                 };
@@ -453,7 +512,10 @@ impl<'q, 't> Matcher<'q, 't> {
                 let Some(value) = self.value(at, &attr.key) else {
                     return Vec::new();
                 };
-                vec![Binding::bound(BTreeMap::from([(var.clone(), value)]))]
+                vec![Binding::bound(BTreeMap::from([(
+                    var.clone(),
+                    value.into_owned(),
+                )]))]
             }
             Check::Constrain { var, relate } => {
                 let Some(value) = self.value(at, &attr.key) else {
@@ -467,7 +529,7 @@ impl<'q, 't> Matcher<'q, 't> {
                 vec![Binding {
                     unequal: vec![Constraint {
                         name: var,
-                        value,
+                        value: value.into(),
                         relate,
                         at,
                         capture,
@@ -479,7 +541,9 @@ impl<'q, 't> Matcher<'q, 't> {
         if let Some((name, _)) = &attr.capture {
             let value = self.value(at, &attr.key).unwrap_or_default();
             for binding in &mut bound {
-                binding.vars.insert(format!("@{name}"), value.clone());
+                binding
+                    .vars
+                    .insert(format!("@{name}"), value.clone().into_owned());
             }
         }
         bound
@@ -653,6 +717,9 @@ impl<'q, 't> Matcher<'q, 't> {
         Ok(Some(Taken { nodes, next: i }))
     }
 
+    /// Joins two bindings, or `None` when they disagree on a variable or
+    /// fail a constraint. A constraint is checked once its variables are
+    /// bound, and then dropped: bound variables keep their values.
     pub(super) fn unify(&mut self, b: &Binding<'q>, other: &Binding<'q>) -> Option<Binding<'q>> {
         if other
             .vars
@@ -661,29 +728,29 @@ impl<'q, 't> Matcher<'q, 't> {
         {
             return None;
         }
-        let mut vars = b.vars.clone();
-        vars.extend(other.vars.iter().map(|(k, v)| (k.clone(), v.clone())));
-        let unequal: Vec<Constraint<'q>> =
-            b.unequal.iter().chain(&other.unequal).cloned().collect();
+        let bound = |name: &str| b.vars.get(name).or_else(|| other.vars.get(name));
+        let mut unequal = Vec::new();
         let mut scores = Vec::new();
         let mut worded = Vec::new();
-        for c in &unequal {
+        for c in b.unequal.iter().chain(&other.unequal) {
             if let Relate::Compare(comparison, expr) = c.relate {
-                let number = |name: &str| vars.get(name).and_then(|v| v.parse::<f64>().ok());
-                let bound = expr.vars().iter().all(|name| vars.contains_key(*name));
-                if bound {
-                    let limit = expr.eval(&number, &|operand| self.env.number(operand));
-                    let value = c.value.parse::<f64>().ok();
-                    let holds = value
-                        .zip(limit)
-                        .is_some_and(|(v, l)| comparison.holds(v, l));
-                    if !holds {
-                        return None;
-                    }
+                if expr.vars().iter().any(|name| bound(name).is_none()) {
+                    unequal.push(c.clone());
+                    continue;
+                }
+                let number = |name: &str| bound(name).and_then(|v| v.parse::<f64>().ok());
+                let limit = expr.eval(&number, &|operand| self.env.number(operand));
+                let value = c.value.parse::<f64>().ok();
+                let holds = value
+                    .zip(limit)
+                    .is_some_and(|(v, l)| comparison.holds(v, l));
+                if !holds {
+                    return None;
                 }
                 continue;
             }
-            let Some(value) = vars.get(c.name) else {
+            let Some(value) = bound(c.name) else {
+                unequal.push(c.clone());
                 continue;
             };
             let score = self.satisfies(c, value)?;
@@ -697,6 +764,8 @@ impl<'q, 't> Matcher<'q, 't> {
                 worded.push((capture, vec![(c.at, source)]));
             }
         }
+        let mut vars = b.vars.clone();
+        vars.extend(other.vars.iter().map(|(k, v)| (k.clone(), v.clone())));
         vars.extend(scores);
         let mut captures = b.captures.clone();
         for (name, nodes) in &other.captures {
@@ -720,7 +789,7 @@ impl<'q, 't> Matcher<'q, 't> {
 
     /// Whether `bound` satisfies the constraint, with its similarity score.
     fn satisfies(&mut self, c: &Constraint<'q>, bound: &str) -> Option<f64> {
-        let value = c.value.as_str();
+        let value = &*c.value;
         let holds = match c.relate {
             Relate::Compare(..) => true,
             Relate::Not => value != bound,
@@ -1055,10 +1124,10 @@ impl<'q, 't> Matcher<'q, 't> {
     }
 
     /// The value of `key` at node `at`: a computed text key or an attribute.
-    pub(super) fn value(&self, at: usize, key: &str) -> Option<String> {
+    pub(super) fn value(&self, at: usize, key: &str) -> Option<Cow<'t, str>> {
         let node = self.view.node(at);
-        Some(match key {
-            "text" => node.text.trim().to_owned(),
+        let computed = match key {
+            "text" => return Some(node.text.trim().into()),
             "words" => self
                 .measure(at, |n| words(&[n.text.as_str(), &n.body].concat()).len())
                 .to_string(),
@@ -1068,7 +1137,7 @@ impl<'q, 't> Matcher<'q, 't> {
                 .to_string(),
             "norm" => lowercase(&node.text.split_whitespace().collect::<Vec<_>>().join(" ")),
             "node" => format!("{at:09}"),
-            "prose" => return node.prose.as_ref().map(|prose| prose.text().to_owned()),
+            "prose" => return node.prose.as_ref().map(|prose| prose.text().into()),
             "carry" if node.kind == "sentence" => self.carry(at, self.stopwords())?.to_string(),
             _ if self.query.keys.contains_key(key) => {
                 self.metric(at, &self.query.keys[key])?.to_string()
@@ -1084,8 +1153,9 @@ impl<'q, 't> Matcher<'q, 't> {
                     .map_or(0, |p| p.span().start);
                 format!("{}\0{start:09}", node.origin.file())
             }
-            _ => return node.attrs.get(key).cloned(),
-        })
+            _ => return node.attrs.get(key).map(Cow::from),
+        };
+        Some(computed.into())
     }
 
     /// `measure` of node `at`, or its sum over a unit's files.
@@ -1273,6 +1343,59 @@ impl NearIndex<'_> {
             .copied()
             .collect();
         self.loose.iter().copied().chain(near).collect()
+    }
+}
+
+/// Bindings by the words of the text a `(word ?x)` or `(gap ?x)` constraint
+/// compares with a variable the rows they join bind.
+struct WordIndex<'q> {
+    name: &'q str,
+    postings: HashMap<String, Vec<usize>>,
+    /// The bindings without the constraint.
+    loose: Vec<usize>,
+}
+
+impl<'q> WordIndex<'q> {
+    /// `None` when the first row and binding share no such constraint.
+    fn new(rows: &[Binding<'q>], bindings: &[Binding<'q>]) -> Option<Self> {
+        let worded = |c: &Constraint<'q>| matches!(c.relate, Relate::Word | Relate::Gap(_));
+        let (row, first) = (rows.first()?, bindings.first()?);
+        let name = first
+            .unequal
+            .iter()
+            .find(|c| worded(c) && row.vars.contains_key(c.name))?
+            .name;
+        let mut index = Self {
+            name,
+            postings: HashMap::new(),
+            loose: Vec::new(),
+        };
+        for (i, binding) in bindings.iter().enumerate() {
+            let Some(c) = binding.unequal.iter().find(|c| worded(c) && c.name == name) else {
+                index.loose.push(i);
+                continue;
+            };
+            for run in word_runs(&c.value) {
+                let posting = index.postings.entry(run).or_default();
+                if posting.last() != Some(&i) {
+                    posting.push(i);
+                }
+            }
+        }
+        Some(index)
+    }
+
+    /// The bindings whose text may hold the row's word, in order: those with
+    /// the rarest of its runs of word characters. `None` when the row leaves
+    /// the variable unbound or its value has no such run.
+    fn candidates(&self, row: &Binding<'_>) -> Option<Vec<usize>> {
+        let rarest = word_runs(row.vars.get(self.name)?)
+            .iter()
+            .map(|run| self.postings.get(run).map_or(&[][..], Vec::as_slice))
+            .min_by_key(|posting| posting.len())?;
+        let mut found = [rarest, &self.loose].concat();
+        found.sort_unstable();
+        Some(found)
     }
 }
 

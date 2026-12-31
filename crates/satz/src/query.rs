@@ -42,7 +42,7 @@ use self::sort::SortKey;
 use crate::edit::{Action, Change};
 use crate::similarity::{Embed, EmbedError, EmbeddingError};
 use crate::template;
-use crate::tree::{NodeId, Position, Tree};
+use crate::tree::{NodeId, NodeRef, Position, Tree};
 
 /// The node type of a root that holds files: patterns never match it.
 pub const CORPUS: &str = "corpus";
@@ -927,13 +927,34 @@ impl Query {
                     .is_some_and(|parent| parent.id() == tree.root().id())
             })
             .ok_or(RunError::NotAFile(file))?;
+        self.run_in_files(tree, environment, std::iter::once(node))
+    }
+
+    /// The rows [`Query::run_in_file`] gives for each file of `tree`'s
+    /// corpus, in order. The data rows are matched once for all of them.
+    pub(crate) fn run_by_file(
+        &self,
+        tree: &Tree,
+        environment: &Environment,
+    ) -> Result<Vec<Row>, RunError> {
+        self.run_in_files(tree, environment, tree.root().children())
+    }
+
+    fn run_in_files<'t>(
+        &self,
+        tree: &'t Tree,
+        environment: &Environment,
+        files: impl Iterator<Item = NodeRef<'t>>,
+    ) -> Result<Vec<Row>, RunError> {
         self.check_environment(environment)?;
         let data = view::data_tree(&environment.data, &predicate::Facts::new());
-        self.run_over(
-            view::View::within(tree, node, data.as_ref()),
-            tree,
-            environment,
-        )
+        let mut data_rows = matcher::DataRows::new();
+        let mut rows = Vec::new();
+        for file in files {
+            let view = view::View::within(tree, file, data.as_ref());
+            rows.extend(self.run_beside(&mut data_rows, view, tree, environment)?);
+        }
+        Ok(rows)
     }
 
     /// Matches the query over `view` of `tree`.
@@ -943,11 +964,25 @@ impl Query {
         tree: &Tree,
         environment: &Environment,
     ) -> Result<Vec<Row>, RunError> {
+        self.run_beside(&mut matcher::DataRows::new(), view, tree, environment)
+    }
+
+    /// Matches the query over `view` of `tree`; `data_rows` carries the
+    /// matches of data rows from one view to the next.
+    fn run_beside<'q>(
+        &'q self,
+        data_rows: &mut matcher::DataRows<'q>,
+        view: view::View<'_>,
+        tree: &Tree,
+        environment: &'q Environment,
+    ) -> Result<Vec<Row>, RunError> {
         let mut matcher = matcher::Matcher::new(self, environment, view);
+        matcher.data_rows = std::mem::take(data_rows);
         let bindings = match (self.members.as_slice(), self.absent.is_empty()) {
             ([member], true) => matcher.everywhere(member, self.captures[0].is_empty()),
             _ => matcher.join(),
         }?;
+        *data_rows = std::mem::take(&mut matcher.data_rows);
         if let Some(failure) = matcher.failure.take() {
             return Err(failure);
         }

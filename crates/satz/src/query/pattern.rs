@@ -64,6 +64,18 @@ impl Pattern {
         matches!(self.quant, Some(Quant::Star | Quant::Plus))
     }
 
+    /// Whether the pattern reads nothing but one `row`'s attributes, so that
+    /// a data row matches it alike beside every file. `:node` is a position,
+    /// which the file's length moves.
+    pub(super) fn reads_one_row(&self) -> bool {
+        self.kind.as_deref() == Some("row")
+            && self.alts.is_empty()
+            && self.chains.is_empty()
+            && self.nots.is_empty()
+            && self.relations.is_empty()
+            && self.attrs.iter().all(|attr| attr.key != "node")
+    }
+
     /// The node types the pattern can match, or `None` when it matches any.
     pub(super) fn kinds(&self) -> Option<Vec<&str>> {
         if self.alts.is_empty() {

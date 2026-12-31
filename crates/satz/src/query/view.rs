@@ -28,6 +28,8 @@ pub(super) struct Entry<'t> {
 pub(super) struct View<'t> {
     pub(super) entries: Vec<Entry<'t>>,
     pub(super) by_id: HashMap<NodeId, usize>,
+    /// Where the data tree's nodes start; the end without data.
+    pub(super) data: usize,
 }
 
 /// The data tables and relation facts as a corpus holding a `data` node of
@@ -75,23 +77,30 @@ pub(super) fn data_tree(tables: &BTreeMap<String, Table>, facts: &Facts) -> Opti
 }
 
 impl<'t> View<'t> {
+    fn empty() -> Self {
+        Self {
+            entries: Vec::new(),
+            by_id: HashMap::new(),
+            data: 0,
+        }
+    }
+
     /// The view of `tree` with the data tree's rows after its nodes. A root
     /// that is not a corpus is wrapped in the data tree's corpus, so data
     /// rows never sit inside a file.
     pub(super) fn new(tree: &'t Tree, data: Option<&'t Tree>) -> Self {
-        let mut view = Self {
-            entries: Vec::new(),
-            by_id: HashMap::new(),
-        };
+        let mut view = Self::empty();
         let root = tree.root();
-        match data.map(|data| (data.root(), data.root().child(0))) {
-            Some((corpus, Some(holder))) => {
-                let parent = (root.node().kind != CORPUS)
-                    .then(|| view.add(corpus.node(), None, None, false));
-                view.push(root, parent, true);
-                view.push(holder, Some(0), false);
-            }
-            _ => view.push(root, None, true),
+        let holder = data.map(|data| (data.root(), data.root().child(0)));
+        if let Some((corpus, Some(holder))) = holder {
+            let parent =
+                (root.node().kind != CORPUS).then(|| view.add(corpus.node(), None, None, false));
+            view.push(root, parent, true);
+            view.data = view.entries.len();
+            view.push(holder, Some(0), false);
+        } else {
+            view.push(root, None, true);
+            view.data = view.entries.len();
         }
         view.close();
         view
@@ -100,13 +109,11 @@ impl<'t> View<'t> {
     /// The view of the subtree of `file`, a child of `tree`'s corpus root,
     /// under that root, with the data tree's rows after it.
     pub(super) fn within(tree: &'t Tree, file: NodeRef<'t>, data: Option<&'t Tree>) -> Self {
-        let mut view = Self {
-            entries: Vec::new(),
-            by_id: HashMap::new(),
-        };
+        let mut view = Self::empty();
         let root = tree.root();
         let corpus = view.add(root.node(), Some(root.id()), None, false);
         view.push(file, Some(corpus), true);
+        view.data = view.entries.len();
         if let Some(holder) = data.and_then(|data| data.root().child(0)) {
             view.push(holder, Some(corpus), false);
         }

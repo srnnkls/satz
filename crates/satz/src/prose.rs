@@ -107,6 +107,15 @@ fn folded_prefix(text: &str, part: &str) -> Option<usize> {
     Some(chars.next().map_or(text.len(), |(at, _)| at))
 }
 
+/// The runs of letters, digits and `_` in `text`, lowercased. A text in which
+/// [`find_word`] finds a word holds every run of that word.
+pub(crate) fn word_runs(text: &str) -> Vec<String> {
+    text.split(|c: char| !(c.is_alphanumeric() || c == '_'))
+        .filter(|run| !run.is_empty())
+        .map(|run| run.chars().flat_map(char::to_lowercase).collect())
+        .collect()
+}
+
 /// The number of words in `text`, as `:words` counts them.
 pub(crate) fn word_count(text: &str) -> usize {
     words(text).len()
@@ -198,6 +207,8 @@ fn as_float(n: usize) -> f64 {
 
 #[cfg(test)]
 mod tests {
+    use proptest::prelude::*;
+
     use super::*;
 
     #[test]
@@ -218,6 +229,32 @@ mod tests {
         assert_eq!(find_word(text, "rather than"), Some(28..41));
         assert_eq!(find_word("undelve", "delve"), None);
         assert_eq!(find_word("Ünïcode ÜNÏCODE", "ünïcode"), Some(0..9));
+    }
+
+    proptest! {
+        #[test]
+        fn a_text_holds_every_run_of_a_word_found_in_it(
+            before in "[aAbB1_' .-]{0,6}",
+            word in "[aAbB1_' .\\-İıßΣσςKké]{0,8}",
+            after in "[aAbB1_' .-]{0,6}",
+            upper in any::<bool>(),
+        ) {
+            let same = |c: char| {
+                let mut upper = c.to_uppercase();
+                upper.next().filter(|u| upper.len() == 0 && u.to_lowercase().eq(c.to_lowercase()))
+            };
+            let written: String = word
+                .chars()
+                .map(|c| same(c).filter(|_| upper).unwrap_or(c))
+                .collect();
+            let text = format!("{before}{written}{after}");
+            if find_word(&text, &word).is_some() {
+                let runs = word_runs(&text);
+                for run in word_runs(&word) {
+                    prop_assert!(runs.contains(&run), "{text:?} lacks {run:?} of {word:?}");
+                }
+            }
+        }
     }
 
     #[test]

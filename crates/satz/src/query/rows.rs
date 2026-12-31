@@ -1,6 +1,7 @@
 //! Rows from bindings: one per distinct match, or one per group, then
 //! sorted and published.
 
+use std::borrow::Cow;
 use std::cmp::Ordering;
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::fmt::Write as _;
@@ -502,7 +503,8 @@ impl<'q> Matcher<'q, '_> {
             SortBy::Capture(capture) => row.value(capture).map(str::to_owned),
             SortBy::Key(capture, key) => row.cells.iter().find_map(|(name, cell)| match cell {
                 Cell::Nodes { nodes, .. } if name == capture => {
-                    nodes.iter().min().and_then(|&first| self.value(first, key))
+                    let &first = nodes.iter().min()?;
+                    self.value(first, key).map(Cow::into_owned)
                 }
                 _ => None,
             }),

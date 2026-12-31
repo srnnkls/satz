@@ -136,11 +136,7 @@ impl Plan {
                 return Err(query::RunError::MissingParam(name));
             }
             let rows = if query.file_local() {
-                let mut rows = Vec::new();
-                for file in tree.root().children() {
-                    rows.extend(query.run_in_file(tree, environment, file.id())?);
-                }
-                rows
+                query.run_by_file(tree, environment)?
             } else {
                 query.run(tree, environment)?
             };
