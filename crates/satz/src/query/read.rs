@@ -15,7 +15,7 @@ use super::pattern::{
 };
 use super::predicate::Predicate;
 use super::sort::SortKey;
-use super::{ParamKind, Query, ReadError, ReadErrorKind, Schema, TEXT_KEYS, Value};
+use super::{ParamKind, Query, ReadError, ReadErrorKind, Schema, TEXT_KEYS, Table, Value};
 use crate::edit::Action;
 use crate::template::{FILTERS, Sigil, placeholders};
 
@@ -53,6 +53,10 @@ pub(crate) struct Reader<'s> {
     pub(super) keys: BTreeMap<String, Metric>,
     /// The defined keys the query being read reads.
     pub(super) read_keys: BTreeMap<String, Metric>,
+    /// The data tables the query's `(phrase …)` tests read.
+    phrases: BTreeSet<String>,
+    /// The data tables of the imported modules.
+    pub(super) tables: BTreeMap<String, Table>,
 }
 
 /// Whether `token` opens a form that is not a pattern: `not` or a relation.
@@ -89,6 +93,8 @@ impl<'s> Reader<'s> {
             outputs: false,
             keys: BTreeMap::new(),
             read_keys: BTreeMap::new(),
+            phrases: BTreeSet::new(),
+            tables: BTreeMap::new(),
         }
     }
 
@@ -118,6 +124,7 @@ impl<'s> Reader<'s> {
         self.values.clear();
         self.numbers.clear();
         self.read_keys.clear();
+        self.phrases.clear();
         self.semantic = false;
         let start = self.peek().pos;
         let mut members = Vec::new();
@@ -202,6 +209,8 @@ impl<'s> Reader<'s> {
             computed: std::mem::take(&mut self.computed),
             unit: self.schema.unit().cloned(),
             keys: std::mem::take(&mut self.read_keys),
+            phrases: std::mem::take(&mut self.phrases),
+            tables: BTreeMap::new(),
             edits,
             predicates: if self.clause {
                 Vec::new()
@@ -824,6 +833,32 @@ impl<'s> Reader<'s> {
         Ok(attr)
     }
 
+    /// Reads the rest of `(phrase "table")`, whose head `form` the reader has
+    /// passed, as a test of the attribute `key`.
+    fn phrase(&mut self, key: Token, form: &Token, negate: bool) -> Result<Attr, ReadError> {
+        if key.text != "prose" {
+            return Err(ReadError::syntax(
+                form.pos,
+                format!("(phrase ...) matches words of :prose, not :{}", key.text),
+            )
+            .with_hint("e.g. (sentence :prose (phrase \"stock\"))"));
+        }
+        let table = self.next();
+        if !matches!(table.kind, Kind::String | Kind::Symbol) {
+            return Err(unexpected(
+                &table,
+                "the name of a data table, as in (phrase \"stock\")",
+            ));
+        }
+        let close = self.next();
+        if close.kind != Kind::Close {
+            return Err(unexpected(&close, ") closing (phrase"));
+        }
+        self.phrases.insert(table.text.clone());
+        let test = Test::Phrase(table.text);
+        Ok(attr(key.text, 0, Check::Test { test, negate }))
+    }
+
     /// Reads the `(form …)` value of the attribute `key`.
     fn form(&mut self, key: Token) -> Result<Attr, ReadError> {
         let form = self.next();
@@ -833,6 +868,17 @@ impl<'s> Reader<'s> {
             form.text.as_str()
         };
         let (value, negate, relate) = match name {
+            "phrase" => return self.phrase(key, &form, false),
+            "not" if self.peek().kind == Kind::Open && self.peek_at(1).text == "phrase" => {
+                self.next();
+                let form = self.next();
+                let attr = self.phrase(key, &form, true)?;
+                let close = self.next();
+                if close.kind != Kind::Close {
+                    return Err(unexpected(&close, ") closing (not"));
+                }
+                return Ok(attr);
+            }
             "not" => (self.next(), true, None),
             ">" | ">=" | "<" | "<=" | "older" => return self.comparison(key, &form, name),
             "+" | "-" | "*" | "/" | "min" | "max" => {
@@ -897,7 +943,7 @@ impl<'s> Reader<'s> {
             _ => {
                 return Err(unexpected(
                     &form,
-                    "not, after, before, contains, covers, word, gap, near, overlap, similar, older, a comparison or arithmetic, as in (not ?x), (near ?t 0.7), (> 500) or (+ ?l 1)",
+                    "not, after, before, contains, covers, word, phrase, gap, near, overlap, similar, older, a comparison or arithmetic, as in (not ?x), (near ?t 0.7), (> 500) or (+ ?l 1)",
                 ));
             }
         };

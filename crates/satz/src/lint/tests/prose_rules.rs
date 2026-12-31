@@ -244,6 +244,38 @@ fn slop_needs_the_wording_and_the_marks() {
 }
 
 #[test]
+fn a_dictionary_entry_reaches_every_rule_that_reads_the_table() {
+    let text = "Our gizmo turns. The sobering answer is that it stops.\n";
+    let gizmo = Table::Map(vec![("gizmo".to_owned(), "45".to_owned())]);
+    let run = |data: BTreeMap<String, Table>| {
+        let config = RuleConfig {
+            params: [("min-words", 0.0), ("max", 40.0), ("marks", 50.0)]
+                .map(|(name, value)| (name.to_owned(), Value::Number(value)))
+                .into(),
+            data: BTreeMap::from([("weights".to_owned(), gizmo.clone())]),
+            ..RuleConfig::default()
+        };
+        let settings = Settings {
+            enable: ["slop".to_owned(), "announced-claim".to_owned()].into(),
+            config: BTreeMap::from([(id("slop"), config)]),
+            data,
+            ..Settings::default()
+        };
+        let plan = Plan::compile(&Config::new(vec![], Spec::default(), settings).unwrap()).unwrap();
+        findings(&plan, text)
+            .iter()
+            .map(|found| found.rule().to_string())
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(run(BTreeMap::new()), [""; 0]);
+    let grade = Table::List(vec!["sobering".to_owned()]);
+    assert_eq!(
+        run(BTreeMap::from([("grade".to_owned(), grade)])),
+        ["slop", "announced-claim"]
+    );
+}
+
+#[test]
 fn habits_are_reported_at_every_place_above_the_limit() {
     let text = "The worker retries every job: the queue keeps it until it ends. It is calm.\n\n\
                 The cache holds one entry: the writer drops the oldest one first.\n";

@@ -16,6 +16,7 @@ use super::pattern::{
     Attr, Chain, Check, Measure, Negation, Pattern, Quant, Relate, RelationKind, Similarity,
     Submatch, Test,
 };
+use super::phrase::Phrases;
 use super::view::View;
 use super::{Attribute, Environment, Query, RunError, Table};
 use crate::prose::{STOPWORDS, content_words, find_word, mattr, tokens, word_runs};
@@ -144,6 +145,7 @@ struct Sentences {
 pub(super) struct Matcher<'q, 't> {
     pub(super) query: &'q Query,
     pub(super) env: &'q Environment,
+    phrases: &'q Phrases,
     pub(super) view: View<'t>,
     kinds: HashMap<&'t str, Vec<usize>>,
     pub(super) data_rows: DataRows<'q>,
@@ -163,7 +165,12 @@ pub(super) struct Matcher<'q, 't> {
 }
 
 impl<'q, 't> Matcher<'q, 't> {
-    pub(super) fn new(query: &'q Query, env: &'q Environment, view: View<'t>) -> Self {
+    pub(super) fn new(
+        query: &'q Query,
+        env: &'q Environment,
+        view: View<'t>,
+        phrases: &'q Phrases,
+    ) -> Self {
         let mut kinds: HashMap<&'t str, Vec<usize>> = HashMap::new();
         for at in 0..view.entries.len() {
             kinds.entry(view.kind(at)).or_default().push(at);
@@ -171,6 +178,7 @@ impl<'q, 't> Matcher<'q, 't> {
         Self {
             query,
             env,
+            phrases,
             view,
             kinds,
             data_rows: DataRows::new(),
@@ -559,6 +567,7 @@ impl<'q, 't> Matcher<'q, 't> {
                 let found = match (test, negate) {
                     (Test::Regex(regex), false) => regex.find(&text).map(|found| found.range()),
                     (Test::Word(word), false) => find_word(&text, word),
+                    (Test::Phrase(table), false) => self.phrase(&text, table),
                     _ => None,
                 };
                 if let Some(range) = found {
@@ -951,7 +960,7 @@ impl<'q, 't> Matcher<'q, 't> {
         if let Some(words) = self.tables.borrow().get(name) {
             return Rc::clone(words);
         }
-        let words: BTreeSet<String> = match self.env.data.get(name) {
+        let words: BTreeSet<String> = match self.query.table(self.env, name) {
             Some(Table::List(words)) => words.iter().map(|w| w.to_lowercase()).collect(),
             Some(Table::Map(rows)) => rows.iter().map(|(w, _)| w.to_lowercase()).collect(),
             None => BTreeSet::new(),
@@ -961,6 +970,12 @@ impl<'q, 't> Matcher<'q, 't> {
             .borrow_mut()
             .insert(name.to_owned(), Rc::clone(&words));
         words
+    }
+
+    /// The first entry of data table `table` that `text` holds as a phrase.
+    fn phrase(&self, text: &str, table: &str) -> Option<Range<usize>> {
+        let found = self.phrases.get(table)?.find(text)?;
+        Some(found.range())
     }
 
     /// The value at node `at` of the defined key whose metric is `metric`.
@@ -1282,6 +1297,7 @@ impl<'q, 't> Matcher<'q, 't> {
                 self.qualified(at, key, &value, want) || equals(typed, &value, want)
             }
             Test::Word(word) => find_word(&value, word).is_some(),
+            Test::Phrase(table) => self.phrase(&value, table).is_some(),
         }
     }
 

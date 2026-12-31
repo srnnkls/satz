@@ -126,6 +126,7 @@ struct File {
 struct Lint {
     rules: Vec<Rule>,
     config: BTreeMap<String, toml::Table>,
+    data: toml::Table,
     disable: Vec<String>,
     enable: Vec<String>,
     disable_key: Option<String>,
@@ -166,6 +167,7 @@ fn parse(text: &str) -> Result<Config, Failure> {
         let overrides = rule_config(table).map_err(|f| f.context(format!("[lint.config.{id}]")))?;
         settings.config.insert(rule, overrides);
     }
+    settings.data = data(lint.data).map_err(|f| f.context("[lint.data]"))?;
     settings.rules = lint
         .rules
         .into_iter()
@@ -197,13 +199,7 @@ impl Rule {
                     .ok_or_else(|| Failure::new(format!("param {key} must be a scalar")))?;
                 params.insert(key, value);
             }
-            let mut data = BTreeMap::new();
-            for (key, value) in self.data {
-                let table = table(&value).ok_or_else(|| {
-                    Failure::new(format!("data {key} must be a table or an array of scalars"))
-                })?;
-                data.insert(key, table);
-            }
+            let data = data(self.data)?;
             let mut rule = InlineRule::new(rule_id(&self.id)?, self.query, self.message);
             rule.severity = self.severity.as_deref().map(severity).transpose()?;
             rule.at = self.at;
@@ -214,6 +210,18 @@ impl Rule {
         };
         rule().map_err(|failure| failure.context(context))
     }
+}
+
+fn data(tables: toml::Table) -> Result<BTreeMap<String, Table>, Failure> {
+    tables
+        .into_iter()
+        .map(|(key, value)| match table(&value) {
+            Some(table) => Ok((key, table)),
+            None => Err(Failure::new(format!(
+                "data {key} must be a table or an array of scalars"
+            ))),
+        })
+        .collect()
 }
 
 fn rule_config(rule: toml::Table) -> Result<RuleConfig, Failure> {
@@ -305,10 +313,14 @@ mod tests {
             [lint.config.outdated-reference.outdated]
             zeta = "z"
             alpha = "a"
+
+            [lint.data]
+            grade = ["sobering"]
             "#,
         )
         .unwrap()
         .settings;
+        assert_eq!(settings.data["grade"], Table::List(vec!["sobering".into()]));
         assert_eq!(settings.disable_key, "henia.lint.disable");
         assert!(settings.disable.contains("duplicate-heading"));
         let similar = &settings.config["similar-content"];
@@ -321,6 +333,15 @@ mod tests {
                 ("zeta".into(), "z".into()),
                 ("alpha".into(), "a".into())
             ])
+        );
+    }
+
+    #[test]
+    fn shared_data_takes_tables_only() {
+        let failed = parse("[lint.data]\ngrade = 3\n").unwrap_err();
+        assert_eq!(
+            failed.to_string(),
+            "[lint.data]: data grade must be a table or an array of scalars"
         );
     }
 

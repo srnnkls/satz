@@ -244,6 +244,8 @@ Compared with a variable:
 - `(contains ?x)` holds it as a substring, ignoring case.
 - `(word ?x)` or `(word "text")`, on `:prose` only, holds it as a whole word,
   ignoring case; a phrase may have any whitespace between its words.
+- `(phrase "table")`, on `:prose` only, holds any entry of a data table, as
+  `word` does; `(not (phrase "table"))` holds none. See [Phrases](#phrases).
 - `(gap ?w @d)`, on a sentence's `:prose`, holds the word `?w` as `word` does
   and some earlier sentence of the file holds it too; `@d` captures how many
   sentences back the last one is. `(sentence :prose /\b(?<w>[a-z]{4,})\b/
@@ -311,6 +313,7 @@ value    := string | word | number | range | /regexp/ | #"regexp" | ?variable
           | $param | "(" "not" value ")" | "(" comparison expr ")" | arith
           | "(" ("after" | "before" | "contains" | "covers" | "within") ?variable ")"
           | "(" "word" (?variable | string) ")"  ; on :prose
+          | "(" "phrase" (table | string) ")" | "(" "not" "(" "phrase" (table | string) ")" ")"  ; on :prose
           | "(" "gap" ?variable capture? ")"  ; on a sentence's :prose
           | "(" ("near" | "overlap" | "similar") ?variable threshold capture? ")"
 comparison := ">" | ">=" | "<" | "<=" | "older"  ; older takes a number or $param
@@ -414,7 +417,7 @@ modules do (see [satz lint](lint.md#forms)):
   [Defined keys](#defined-keys).
 - `(import module)` brings in a module's defines: a std module as
   `std/structure`, or a module of the user's or the project's layer by its
-  path.
+  path. The data tables that the defines read come with them.
 
 ```console
 $ satz query '(define (shell @c) (code :lang "sh") @c) (section :level 2 (shell @c)) @s'
@@ -440,6 +443,33 @@ satz query '(define (reach ?a ?b) (file :path ?a (link :url ?b)))
             (define (reach ?a ?b) (file :path ?a (link :url ?m)) (reach ?m ?b))
             (file :path ?p) @f (reach ?p "c.md")'
 ```
+
+### Phrases
+
+`(phrase "table")` reads the entries of a [data table](lint.md#forms), a
+list's values or a map's keys, and matches when the prose holds one of them.
+A table can so stand for a pattern with many forms:
+
+```yaml
+data:
+  remarks: ["the {grade} {matter}", "to be {candid},", "^honestly", "makes it ... clear"]
+  grade: [honest, real, hard]
+  matter: [question, answer]
+  candid: [clear, fair]
+```
+
+- Words match whole and in any case, with any whitespace between them. `'`
+  matches a curly apostrophe too.
+- `{grade}` stands for any entry of the table `grade`, whose entries may have
+  slots of their own. A table that leads back to itself is an error.
+- `...` stands for up to three words, none of which ends in punctuation.
+- `^` at the front ties the entry to the start of the text.
+
+Unlike a `(row :table "remarks" :value ?w)` joined on `(word ?w)`, the test
+needs no second pattern, so it works in a define that an aggregate counts:
+`(count [(sentence :prose (phrase "remarks"))])`. It binds no variable. To name
+the word in a message, join on the row. A capture on the test, as in
+`:prose (phrase "remarks") @m`, points a finding at the phrase.
 
 ### Defined keys
 

@@ -198,6 +198,13 @@ impl<'a> Loader<'a> {
         let schema = self.schema;
         let module = Module::read(&source, schema, |import| self.defines(import))
             .map_err(|error| located(name, &source, &blocks, error))?;
+        let mut data = BTreeMap::new();
+        for import in &module.imports {
+            if let Some(imported) = self.loaded.get(import) {
+                data.extend(imported.defines.data.clone());
+            }
+        }
+        data.extend(header.data.clone());
         let mut groups: Vec<Group> = Vec::new();
         for rule in module.rules {
             let method = match &rule.score {
@@ -224,7 +231,7 @@ impl<'a> Loader<'a> {
                 id: clause.rule.id.clone(),
                 module: name.to_owned(),
                 params: header.params_for(id),
-                data: header.data.clone(),
+                data: data.clone(),
                 meta: header.meta(id),
                 samples: samples.remove(id).unwrap_or_default(),
                 default_off: header.default_off,
@@ -242,7 +249,10 @@ impl<'a> Loader<'a> {
         }
         Ok(Loaded {
             groups,
-            defines: module.defines,
+            defines: Defines {
+                data,
+                ..module.defines
+            },
         })
     }
 }

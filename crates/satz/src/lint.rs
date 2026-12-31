@@ -477,6 +477,9 @@ pub struct Settings {
     pub rules: Vec<InlineRule>,
     /// Per-rule overrides.
     pub config: BTreeMap<RuleId, RuleConfig>,
+    /// Entries for data tables, by table: each joins the table of that name
+    /// in every rule that has one, before the per-rule overrides.
+    pub data: BTreeMap<String, Table>,
     /// Disabled rules.
     pub disable: BTreeSet<RuleId>,
     /// Module names and rule ids of default-off modules to run; `disable`
@@ -495,6 +498,7 @@ impl Default for Settings {
         Self {
             rules: Vec::new(),
             config: BTreeMap::new(),
+            data: BTreeMap::new(),
             disable: BTreeSet::new(),
             enable: BTreeSet::new(),
             disable_key: "satz.lint.disable".to_owned(),
@@ -828,6 +832,14 @@ pub enum CompileError {
         rule: RuleId,
         /// The param or table.
         key: String,
+        /// The nearest names.
+        hint: String,
+    },
+    /// Settings add to a data table no rule has.
+    #[error("no rule has a data table {table:?}; {hint}")]
+    UnknownTable {
+        /// The table.
+        table: String,
         /// The nearest names.
         hint: String,
     },

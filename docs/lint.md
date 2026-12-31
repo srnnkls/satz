@@ -106,6 +106,8 @@ docs/deploy.md:11:10: warning [outdated-reference] "runbook" is marked outdated;
   data tables. A scalar is a param, a table or an array is a data table. Each
   is checked against the rule's own: a number param takes a number, and a
   table keeps its shape.
+- `[lint.data]` adds entries to data tables by name, in every rule that has
+  the table; see [Dictionaries](#dictionaries).
 - `[[lint.rules]]` declares a rule inline; see [Inline rules](#inline-rules).
 - `disable_key` names the frontmatter key a file turns rules off with; see
   [Turning rules off](#turning-rules-off).
@@ -119,6 +121,34 @@ suggests the nearest one:
 $ satz lint --disable duplicate-headings
 satz: no rule duplicate-headings; did you mean duplicate-heading?
 ```
+
+### Dictionaries
+
+Many rules look for the words of a data table, and `[lint.data]` adds words to
+it. A list grows, and a row of a map joins the others or replaces the one with
+the same key:
+
+```toml
+[lint.data]
+remarks = ["make no mistake", "the {grade} takeaway"]
+grade = ["sobering"]
+wordy = { "with a view to" = "to" }
+```
+
+`remarks` and `grade` are tables of [`std/clarity`](rules.md#clarity). An entry
+reaches every rule that reads the table, so both `announced-claim` and the
+`slop` rule, which counts the same phrases, now find "the sobering takeaway".
+Slots such as `{grade}` work in tables that a rule reads with
+[`(phrase …)`](query.md#phrases); a rule's module says which those are.
+
+To drop entries, replace the table for one rule:
+
+```toml
+[lint.config.announced-claim]
+remarks = ["to be {candid},", "the {grade} {matter}"]
+```
+
+`[lint.data]` applies first, so the replacement holds only what it lists.
 
 ## Severity
 
@@ -292,12 +322,15 @@ test` runs the examples of every module, opt-in ones included.
   `(define :variety (mattr :prose 50))`; see
   [Defined keys](query.md#defined-keys).
 - `(import module)` brings in a module's defines, as `(import std/structure)`
-  brings in `repeated-heading`. Names that would collide are an error.
+  brings in `repeated-heading`. Names that would collide are an error. The
+  module's data tables come along, unless the importing module has a table of
+  that name.
 
 Frontmatter `params` scalars become `$name` values. `data` maps and lists
 become `row` nodes, outside any file, with `:table`, `:key` for a map or
 `:index` for a list, and `:value`. `(row :table banned :value ?text)` above
-joins each banned title with the headings that repeat it.
+joins each banned title with the headings that repeat it. `(phrase banned)`
+tests prose against all entries at once; see [Phrases](query.md#phrases).
 
 ### Rule keys
 

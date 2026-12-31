@@ -4,7 +4,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use super::check::Mention;
 use super::lex::{Kind, Place, Token};
-use super::pattern::{Check, Comparison, Expr, Pattern};
+use super::pattern::{Check, Comparison, Expr, Negation, Pattern};
 use super::read::{Reader, suggest, unexpected};
 use super::{Query, ReadError, ReadErrorKind};
 use crate::template::{Sigil, placeholders};
@@ -802,29 +802,36 @@ impl Context<'_> {
 }
 
 /// Fails unless the pattern an aggregate reads binds every variable it
-/// compares, since nothing outside it binds them.
+/// compares, since nothing outside it binds them. An alternative compares
+/// what it binds itself or what the pattern around the alternatives binds.
 fn local(pattern: &Pattern) -> Result<(), ReadError> {
     fn walk<'p>(
         pattern: &'p Pattern,
-        bound: &mut BTreeSet<&'p str>,
-        compared: &mut Vec<(&'p str, usize)>,
-    ) {
-        for attr in &pattern.attrs {
-            bound.extend(attr.bindings());
-            if !matches!(attr.check, Check::Bind(_)) {
-                compared.extend(attr.vars().into_iter().map(|v| (v, attr.pos)));
+        around: &BTreeSet<&'p str>,
+    ) -> Result<BTreeSet<&'p str>, (&'p str, usize)> {
+        let (mut bound, mut compared, mut alts) = (around.clone(), Vec::new(), Vec::new());
+        let mut open = vec![pattern];
+        while let Some(pattern) = open.pop() {
+            for attr in &pattern.attrs {
+                bound.extend(attr.bindings());
+                if !matches!(attr.check, Check::Bind(_)) {
+                    compared.extend(attr.vars().into_iter().map(|v| (v, attr.pos)));
+                }
             }
+            alts.extend(&pattern.alts);
+            open.extend(children(pattern).skip(pattern.alts.len()));
+            open.extend(pattern.nots.iter().map(Negation::target));
         }
-        for child in children(pattern) {
-            walk(child, bound, compared);
+        let mut all = bound.clone();
+        for alt in alts {
+            all.extend(walk(alt, &bound)?);
         }
-        for not in &pattern.nots {
-            walk(not.target(), bound, compared);
+        match compared.into_iter().find(|(var, _)| !all.contains(var)) {
+            Some(unbound) => Err(unbound),
+            None => Ok(all),
         }
     }
-    let (mut bound, mut compared) = (BTreeSet::new(), Vec::new());
-    walk(pattern, &mut bound, &mut compared);
-    match compared.into_iter().find(|(var, _)| !bound.contains(var)) {
+    match walk(pattern, &BTreeSet::new()).err() {
         Some((var, pos)) => Err(ReadError::new(
             ReadErrorKind::Unbound,
             pos,

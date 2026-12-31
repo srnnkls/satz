@@ -624,6 +624,89 @@ fn modules_import_std_defines_and_read_their_data() {
     );
 }
 
+/// A module whose define reads the table `banned`, and one that imports it
+/// with `head` as its frontmatter.
+fn importing(head: &str) -> Vec<Layer> {
+    let rule = |id: &str, define: &str| {
+        format!(
+            "## {id}\n\n```sq\n{define}\n(rule {id} :message \"{{@b.text}}\" (banned @b))\n```\n"
+        )
+    };
+    let base = "---\ndata:\n  banned: [usage]\n---\n\n".to_owned()
+        + &rule(
+            "one",
+            "(define (banned @b) (row :table banned :value ?t) (heading :text ?t) @b)",
+        );
+    let files = [
+        ("base.md", base),
+        ("more.md", head.to_owned() + &rule("two", "(import base)")),
+    ]
+    .map(|(path, text)| ModuleFile {
+        path: path.to_owned(),
+        text,
+    });
+    vec![Layer::from_files(None, files.into()).unwrap()]
+}
+
+#[test]
+fn an_import_brings_the_tables_its_defines_read() {
+    let files = [("a.md", "# usage\n\n## setup\n\n## notes\n")];
+    let found = |head: &str, settings: Settings| {
+        listed(&run(&compile(importing(head), settings).unwrap(), &files))
+    };
+    assert_eq!(
+        found("", Settings::default()),
+        ["one a.md:1:3: usage", "two a.md:1:3: usage"]
+    );
+    let own = "---\ndata:\n  banned: [setup]\n---\n\n";
+    assert_eq!(
+        found(own, Settings::default()),
+        ["one a.md:1:3: usage", "two a.md:3:4: setup"]
+    );
+    let notes = Table::List(vec!["notes".to_owned()]);
+    let mut settings = configured("one", &[], &[("banned", notes.clone())]);
+    settings.data.insert("banned".to_owned(), notes);
+    assert_eq!(
+        found("", settings),
+        [
+            "two a.md:1:3: usage",
+            "one a.md:5:4: notes",
+            "two a.md:5:4: notes"
+        ]
+    );
+}
+
+#[test]
+fn shared_data_extends_tables_and_names_known_ones() {
+    let shared = |name: &str, table| Settings {
+        data: BTreeMap::from([(name.to_owned(), table)]),
+        ..Settings::default()
+    };
+    let rows = |rows: &[(&str, &str)]| {
+        Table::Map(
+            rows.iter()
+                .map(|(k, v)| ((*k).to_owned(), (*v).to_owned()))
+                .collect(),
+        )
+    };
+    let mut table = rows(&[("a", "1"), ("b", "2")]);
+    assert!(table.extend(&rows(&[("a", "3"), ("c", "4")])));
+    assert_eq!(table, rows(&[("b", "2"), ("a", "3"), ("c", "4")]));
+    let plan = plan(shared("outdated", outdated()));
+    assert_eq!(
+        listed(&run(&plan, &[("a.md", "Use legacy-model here.\n")])),
+        ["outdated-reference a.md:1:5: \"legacy-model\" is marked outdated; use \"current-model\""]
+    );
+    assert_eq!(
+        compile_error(shared("outdate", outdated())).to_string(),
+        "no rule has a data table \"outdate\"; did you mean outdated?"
+    );
+    assert_eq!(
+        compile_error(shared("outdated", Table::List(vec![]))).to_string(),
+        "rule outdated-reference: data outdated must be a table"
+    );
+}
+
 #[test]
 fn modules_cannot_shadow_a_std_rule() {
     let clash = "## duplicate-heading\n\n```hq\n(rule duplicate-heading :message \"m\" (heading) @h)\n```\n";

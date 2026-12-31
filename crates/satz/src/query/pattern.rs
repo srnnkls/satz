@@ -246,6 +246,8 @@ pub(super) enum Test {
     Older(Operand),
     /// A word or phrase in `:prose`.
     Word(String),
+    /// An entry of a data table as words in `:prose`.
+    Phrase(String),
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

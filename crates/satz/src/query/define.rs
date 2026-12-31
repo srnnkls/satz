@@ -9,7 +9,7 @@ use regex::Regex;
 use super::lex::{Kind, Token};
 use super::metric::Metric;
 use super::read::{Reader, is_form, unexpected};
-use super::{ReadError, ReadErrorKind};
+use super::{ReadError, ReadErrorKind, Table};
 
 /// How often a source may expand defines before it is taken as recursive.
 const MAX_EXPANSIONS: usize = 1000;
@@ -28,6 +28,8 @@ pub(crate) struct Define {
 pub(crate) struct Defines {
     pub(crate) patterns: BTreeMap<String, Define>,
     pub(crate) keys: BTreeMap<String, Metric>,
+    /// The data tables the defines may read.
+    pub(crate) data: BTreeMap<String, Table>,
 }
 
 impl Defines {
@@ -208,6 +210,7 @@ impl Reader<'_> {
             }
             self.defines.insert(key, define);
         }
+        self.tables.extend(defines.data);
         Ok(())
     }
 

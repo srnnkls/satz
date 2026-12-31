@@ -133,7 +133,7 @@ An unknown key, an unknown rule and semantic rules without a model are config er
 
 ```scrut
 $ printf '[lint]\nstage = "source"\n' > satz.toml && satz lint docs 2>&1 | tail -1
-unknown field `stage`, expected one of `rules`, `config`, `disable`, `enable`, `disable_key`, `semantic`
+unknown field `stage`, expected one of `rules`, `config`, `data`, `disable`, `enable`, `disable_key`, `semantic`
 ```
 
 ```scrut

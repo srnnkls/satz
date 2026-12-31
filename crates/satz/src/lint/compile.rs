@@ -1,7 +1,7 @@
 //! Compiling a configuration into a plan: rule groups from modules and
 //! inline rules, with the user's settings applied and checked.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use super::load::{self, Clause, Group, Loader};
 use super::{CompileError, Config, Example, Plan, RuleConfig, RuleId, RuleMeta};
@@ -42,6 +42,9 @@ impl Plan {
             groups.push(load::inline(rule, spec)?);
         }
         unique(&groups)?;
+        for (name, table) in &settings.data {
+            extend(&mut groups, name, table)?;
+        }
         for (id, rule) in &settings.config {
             let index = position(&groups, id)?;
             groups[index].configure(rule)?;
@@ -128,6 +131,35 @@ fn position(groups: &[Group], id: &RuleId) -> Result<usize, CompileError> {
             rule: id.clone(),
             hint: suggest(id.as_str(), &ids),
         }
+    })
+}
+
+/// Adds the entries of `table` to the table `name` of every rule that has it.
+fn extend(groups: &mut [Group], name: &str, table: &Table) -> Result<(), CompileError> {
+    let mut known = false;
+    for group in groups.iter_mut() {
+        let Some(declared) = group.data.get_mut(name) else {
+            continue;
+        };
+        if !declared.extend(table) {
+            let expected = declared.kind();
+            return Err(group.table_shape(name, expected));
+        }
+        known = true;
+    }
+    if known {
+        return Ok(());
+    }
+    let names: Vec<&str> = groups
+        .iter()
+        .flat_map(|g| g.data.keys())
+        .map(String::as_str)
+        .collect::<BTreeSet<_>>()
+        .into_iter()
+        .collect();
+    Err(CompileError::UnknownTable {
+        table: name.to_owned(),
+        hint: suggest(name, &names),
     })
 }
 

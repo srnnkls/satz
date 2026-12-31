@@ -19,6 +19,7 @@ mod lex;
 mod matcher;
 mod metric;
 mod pattern;
+mod phrase;
 mod predicate;
 mod read;
 mod rows;
@@ -338,6 +339,20 @@ impl Table {
             Self::List(_) => TableKind::List,
         }
     }
+
+    /// Adds the entries of `other`, whose rows replace those of the same
+    /// key. Fails, returning `false`, when the two differ in shape.
+    pub(crate) fn extend(&mut self, other: &Self) -> bool {
+        match (self, other) {
+            (Self::List(items), Self::List(more)) => items.extend(more.iter().cloned()),
+            (Self::Map(rows), Self::Map(more)) => {
+                rows.retain(|(key, _)| more.iter().all(|(k, _)| k != key));
+                rows.extend(more.iter().cloned());
+            }
+            _ => return false,
+        }
+        true
+    }
 }
 
 /// The shape of a [`Table`]. It displays as the phrase `a table` or
@@ -509,9 +524,18 @@ pub enum RunError {
     /// The query reads a `$param` the environment does not set.
     #[error("${0} has no value")]
     MissingParam(String),
-    /// A defined key's measure reads a data table the environment lacks.
+    /// A defined key's measure or a `(phrase …)` reads a data table the
+    /// environment lacks.
     #[error("the data table {0:?} is missing")]
     MissingTable(String),
+    /// The entries of a table a `(phrase …)` reads make no phrases.
+    #[error("the data table {table:?} {problem}")]
+    PhraseTable {
+        /// The table.
+        table: String,
+        /// What is wrong with it.
+        problem: String,
+    },
     /// The query compares a `$param` as a number, but its value is text.
     #[error("${name} is {value:?}, but the query compares it as a number")]
     TextParam {
@@ -559,6 +583,11 @@ pub struct Query {
     unit: Option<Unit>,
     /// The defined keys the query reads, with their measures.
     keys: BTreeMap<String, Metric>,
+    /// The data tables `(phrase …)` tests read.
+    phrases: BTreeSet<String>,
+    /// The data tables of the modules a query outside a module imports,
+    /// which stand in for tables the environment lacks.
+    tables: BTreeMap<String, Table>,
     edits: Vec<EditForm>,
     predicates: Vec<predicate::Predicate>,
 }
@@ -604,7 +633,17 @@ impl Query {
         }
         let mut query = reader.query(Kind::Eof)?;
         source.clone_into(&mut query.source);
+        query.tables = reader.tables;
         Ok(query)
+    }
+
+    /// The data table `name` of the environment or an imported module.
+    pub(super) fn table<'a>(
+        &'a self,
+        environment: &'a Environment,
+        name: &str,
+    ) -> Option<&'a Table> {
+        environment.data.get(name).or_else(|| self.tables.get(name))
     }
 
     /// The source the query was read from.
@@ -848,7 +887,7 @@ impl Query {
             .keys
             .values()
             .filter_map(Metric::table)
-            .find(|table| !environment.data.contains_key(*table))
+            .find(|table| self.table(environment, table).is_none())
         {
             return Err(RunError::MissingTable(table.to_owned()));
         }
@@ -948,11 +987,12 @@ impl Query {
     ) -> Result<Vec<Row>, RunError> {
         self.check_environment(environment)?;
         let data = view::data_tree(&environment.data, &predicate::Facts::new());
+        let phrases = phrase::compile(&self.phrases, &|name| self.table(environment, name))?;
         let mut data_rows = matcher::DataRows::new();
         let mut rows = Vec::new();
         for file in files {
             let view = view::View::within(tree, file, data.as_ref());
-            rows.extend(self.run_beside(&mut data_rows, view, tree, environment)?);
+            rows.extend(self.run_beside(&mut data_rows, view, tree, environment, &phrases)?);
         }
         Ok(rows)
     }
@@ -964,7 +1004,9 @@ impl Query {
         tree: &Tree,
         environment: &Environment,
     ) -> Result<Vec<Row>, RunError> {
-        self.run_beside(&mut matcher::DataRows::new(), view, tree, environment)
+        let phrases = phrase::compile(&self.phrases, &|name| self.table(environment, name))?;
+        let mut data_rows = matcher::DataRows::new();
+        self.run_beside(&mut data_rows, view, tree, environment, &phrases)
     }
 
     /// Matches the query over `view` of `tree`; `data_rows` carries the
@@ -975,8 +1017,9 @@ impl Query {
         view: view::View<'_>,
         tree: &Tree,
         environment: &'q Environment,
+        phrases: &'q phrase::Phrases,
     ) -> Result<Vec<Row>, RunError> {
-        let mut matcher = matcher::Matcher::new(self, environment, view);
+        let mut matcher = matcher::Matcher::new(self, environment, view, phrases);
         matcher.data_rows = std::mem::take(data_rows);
         let bindings = match (self.members.as_slice(), self.absent.is_empty()) {
             ([member], true) => matcher.everywhere(member, self.captures[0].is_empty()),

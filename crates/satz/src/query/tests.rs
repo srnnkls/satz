@@ -3176,6 +3176,110 @@ mod prose_aggregates {
         );
     }
 
+    fn phrases(tables: &[(&str, &[&str])]) -> Environment {
+        let mut env = Environment::new(UNIX_EPOCH);
+        env.data = tables
+            .iter()
+            .map(|(name, entries)| {
+                let entries = entries.iter().map(|entry| (*entry).to_owned()).collect();
+                ((*name).to_owned(), Table::List(entries))
+            })
+            .collect();
+        env
+    }
+
+    #[test]
+    fn phrase_holds_any_entry_of_a_table() {
+        let env = phrases(&[
+            (
+                "remarks",
+                &[
+                    "the {grade} {matter}",
+                    "^honestly,",
+                    "makes it ... clear",
+                    "won't do",
+                ],
+            ),
+            ("grade", &["honest", "really {grade2}"]),
+            ("grade2", &["hard"]),
+            ("matter", &["answer", "question"]),
+        ]);
+        for (text, holds) in [
+            ("So The honest\nanswer is no.", true),
+            ("The really hard question is open.", true),
+            ("The honest answers differ.", false),
+            ("Bathe honest answer.", false),
+            ("Honestly, it runs.", true),
+            ("It runs, honestly, twice.", false),
+            ("It makes it clear.", true),
+            ("It makes it all too very clear.", true),
+            ("It makes it one two three four clear.", false),
+            ("It makes it run, all clear.", false),
+            ("That won’t do.", true),
+        ] {
+            let text = format!("{text}\n");
+            let found = rows("(sentence :prose (phrase \"remarks\")) @s", &text, &env).len();
+            assert_eq!(found == 1, holds, "{text}");
+            let without = rows("(sentence :prose (not (phrase remarks))) @s", &text, &env).len();
+            assert_eq!(without == 0, holds, "{text}");
+        }
+    }
+
+    #[test]
+    fn phrase_counts_in_an_aggregate_and_points_at_the_phrase() {
+        let env = phrases(&[("remarks", &["to be clear"])]);
+        let text = "It runs, to be clear. It stops.\n";
+        let query = "(define (remark) (sentence :prose (phrase \"remarks\")))
+            (file) @f (group @f (count [(remark)] @n))";
+        assert_eq!(number(&rows(query, text, &env)[0], "n"), Some(1.0));
+    }
+
+    #[test]
+    fn phrase_tables_must_exist_and_end() {
+        for (tables, want) in [
+            (&[][..], "the data table \"a\" is missing"),
+            (
+                &[("a", &["x {b}"][..])][..],
+                "the data table \"b\" is missing",
+            ),
+            (
+                &[("a", &["x {b}"][..]), ("b", &["{a}"][..])][..],
+                "the data table \"a\" fills a slot of its own",
+            ),
+            (
+                &[("a", &["x {b"][..])][..],
+                "the data table \"a\" has an unclosed { in \"x {b\"",
+            ),
+        ] {
+            let query = Query::read("(sentence :prose (phrase a)) @s", &Schema::core(), None);
+            let failed = query
+                .unwrap()
+                .run(&prose_corpus("It runs.\n"), &phrases(tables));
+            assert_eq!(failed.unwrap_err().to_string(), want);
+        }
+        let empty = phrases(&[("a", &[])]);
+        let found = rows("(sentence :prose (phrase a)) @s", "It runs.\n", &empty);
+        assert_eq!(found.len(), 0);
+        let other = Query::read("(sentence :text (phrase a)) @s", &Schema::core(), None);
+        assert!(
+            other
+                .unwrap_err()
+                .to_string()
+                .contains("matches words of :prose")
+        );
+    }
+
+    #[test]
+    fn alternatives_in_an_aggregate_bind_what_they_compare() {
+        let query = "(file) @f (group @f
+            (count [(row :table \"a\" :value ?w) (sentence :prose (word ?w))] @n))";
+        let failed = Query::read(query, &Schema::core(), None).unwrap_err();
+        assert_eq!(failed.kind(), ReadErrorKind::Unbound, "{failed}");
+        let around = "(file) @f (group @f
+            (count (paragraph :prose ?p [(sentence :prose ?p) (sentence :prose (not ?p))]) @n))";
+        Query::read(around, &Schema::core(), None).unwrap();
+    }
+
     #[test]
     fn gap_counts_sentences_back_to_a_word() {
         let env = Environment::new(UNIX_EPOCH);
