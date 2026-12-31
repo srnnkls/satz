@@ -31,7 +31,7 @@ turns rules off and `enable` turns opt-in ones on.
 | `std/document`, off by default | see [Document](#document) | `min-words` (300), `max` for `bare-section` and `split-heading`, `plain` table |
 | `std/grammar`, off by default | see [Grammar](#grammar); defines `acting`, `consequence`, `absent`, `unmet` | `min-words` (300), `min-places` (2), a `max` for each habit, `act`, `person`, `det` and `familiar` tables |
 | `std/typeset`, off by default | see [Typeset](#typeset) | `caps-words` table |
-| `std/ai-text`, off by default | `ai-wording`, `slop` | `min-words` (100; 300 for `slop`), `max` (40), `marks` (10, `slop` only), `weights` table |
+| `std/ai-text`, off by default | `ai-wording`, `slop` | `min-words` (100; 300 for `slop`), `max` (40), `marks` (11, `slop` only), `weights` table |
 
 Every std rule reports a warning. None edits files. The modules live in the crate's `std/`
 directory as ordinary [modules](lint.md#modules), each rule with its Matches
@@ -561,37 +561,43 @@ perhaps = -4.7
 
 `ai-wording` says that a file reads like AI text and leaves open whether that
 is a problem. `slop` reports a file only if it also needs editing: its score is
-above `max` (40), and it holds at least `marks` (10) marked passages per 1,000
-prose words. Enable it with std/clarity, which names the places and the edits:
+above `max` (40), and it holds at least `marks` (11) marked passages per 1,000
+prose words. Enable it with std/clarity and std/grammar, which name the places
+and the edits:
 
 ```toml
 [lint]
-enable = ["slop", "std/clarity"]
+enable = ["slop", "std/clarity", "std/grammar"]
 ```
 
-Eight patterns count as marks, and the message gives the rate of each: joined
+Eleven patterns count as marks, and the message gives the rate of each: joined
 colons and dashes, stacked negations, denied alternatives, announced claims, long
-insertions, sentences over 40 words and paragraphs over 150. Every mark counts
-one. Weights fitted to readers' choices did no better, and a plain count can be
+insertions, sentences over 40 words, paragraphs over 150, things with a verb for
+people, trailing consequences and absent subjects. Every mark counts one. Weights fitted to readers' choices did no better, and a plain count can be
 checked by hand.
 
 | Which of two texts do people prefer? | Fewer marks | Lower wording score | Shorter |
 |---|---|---|---|
-| 107 pairs of essays by Opus 4.8, held back for the test | 92% | 95% | 93% |
-| 47 of these pairs with a similar length | 87% | 91% | 86% |
-| 2,599 pairs of essays by 87 models, similar length | 63% | 53% | |
+| 107 pairs of essays by Opus 4.8, held back for the test | 93% | 95% | 93% |
+| 47 of these pairs with a similar length | 85% | 91% | 86% |
+| 2,599 pairs of essays by 87 models, similar length | 64% | 53% | |
 
 The first two rows come from [SlopBench](https://arxiv.org/abs/2612.40127), five
 readers per pair, and the third from the blind votes behind the
 [Slop Index](https://huggingface.co/datasets/hgaddipati/slop-index). The marks
 were chosen on the third row and on the other half of the first, so only the
-first two rows are a test. Length and wording do as well there, and neither
+first two rows are a test. They had been opened once before the last three marks
+came in. Length and wording do as well there, and neither
 tells a writer what to change.
 
-The limit of 10 is what 95 of 100 human documents stay below. On repository
-documents that did not train the wording score, `slop` reports 51% of 457
-credited to Claude Opus 5 or Fable 5 and later, 56% of 225 credited to Opus 4.5
+The limit of 11 is what 95 of 100 human documents stay below. On repository
+documents that did not train the wording score, `slop` reports 74% of 457
+credited to Claude Opus 5 or Fable 5 and later, 65% of 225 credited to Opus 4.5
 to 4.8 and none of 317 from 2022 or earlier.
+
+The mark for unprepared nouns, `unmet-noun`, does not count. Essays and web pages
+by people hold many such nouns, and with them `slop` would report nearly every
+essay that readers preferred.
 
 The announced claims are those of the `remarks` table in std/clarity, and
 entries added to it under `[lint.data]` count here too.
