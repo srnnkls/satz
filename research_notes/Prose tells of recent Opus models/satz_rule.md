@@ -1,5 +1,7 @@
 # The learned score as a satz rule
 
+> These figures describe the first version of the rule. `improved_score.md` describes the current one.
+
 The score now ships as `ai-wording` in the opt-in module `std/ai-text`. It needed no change to the engine: a table holds 400 words and pairs with their weights, `(word ?w)` finds the sentences that hold them, and `sum` and `let` turn the matches into a score per 1,000 words.
 
 ## What changed from the full model

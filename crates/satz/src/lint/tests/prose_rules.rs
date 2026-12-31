@@ -177,7 +177,7 @@ fn overrep_compares_sentence_rates_with_the_baseline() {
 }
 
 #[test]
-fn wording_adds_the_weight_of_every_sentence_that_holds_a_word() {
+fn wording_adds_the_weight_of_each_word_a_file_holds_once() {
     let weights = |rows: &[(&str, &str)]| {
         Table::Map(
             rows.iter()
@@ -187,7 +187,7 @@ fn wording_adds_the_weight_of_every_sentence_that_holds_a_word() {
     };
     let table = weights(&[
         ("sits", "6"),
-        ("the whole", "3"),
+        ("the whole", "4"),
         ("anyone", "2.5"),
         ("perhaps", "-4"),
     ]);
@@ -206,11 +206,11 @@ fn wording_adds_the_weight_of_every_sentence_that_holds_a_word() {
     };
 
     let ten = "It sits and sits. Anyone sees the\nwhole. Perhaps so.\n";
-    assert_eq!(scores(0.0, ten), message("750.0", "0", "sits, the whole"));
-    assert_eq!(scores(750.0, ten), Vec::<String>::new());
+    assert_eq!(scores(0.0, ten), message("8.5", "0", "sits, the whole"));
+    assert_eq!(scores(8.5, ten), Vec::<String>::new());
 
     let repeated = "It sits here.\n\nIt sits here.\n\nOne two three four.\n";
-    assert_eq!(scores(0.0, repeated), message("1200.0", "0", "sits"));
+    assert_eq!(scores(0.0, repeated), message("6.0", "0", "sits"));
 
     let quoted = "He wrote \"it sits\" and `sits` in one two three four five six.\n";
     assert_eq!(scores(-1.0, quoted), Vec::<String>::new());

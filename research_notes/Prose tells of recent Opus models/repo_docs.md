@@ -1,5 +1,7 @@
 # Documents in public repositories (own measurement, 2026-12-30)
 
+> These figures describe the first version of the rule. `improved_score.md` describes the current one.
+
 The 33 technical documents of `doc_pairs.md` came from one coding session. This run tests `ai-wording` on documents that many people committed with Claude. Scripts: `scripts/repo_docs/`. The document texts and the repository names are not in this repository.
 
 ## How the documents were chosen

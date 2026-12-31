@@ -727,6 +727,30 @@ fn environment_params_data_and_clock() {
 }
 
 #[test]
+fn aggregates_read_the_values_of_data_rows_once() {
+    let c = fixture();
+    let mut env = c.env.clone();
+    let entry = |k: &str, v: &str| (k.to_owned(), v.to_owned());
+    env.data = BTreeMap::from([(
+        "weights".to_owned(),
+        Table::Map(vec![
+            entry("Term", "2.5"),
+            entry("Usage", "-1"),
+            entry("para", "2.5"),
+            entry("Second", "n/a"),
+        ]),
+    )]);
+    let query = r#"(row :table "weights" :key ?w) @r (paragraph :text (contains ?w)) @p
+        (group (count @p @n) (sum :value @r @s) (min :value @r @a) (max :value @r @b))"#;
+    let rows = c.run_with(query, &env);
+    let number = |name: &str| rows[0].value(name).cloned();
+    assert_eq!(rows.len(), 1);
+    assert_eq!(number("s"), Some(Value::Number(4.0)));
+    assert_eq!(number("a"), Some(Value::Number(-1.0)));
+    assert_eq!(number("b"), Some(Value::Number(2.5)));
+}
+
+#[test]
 fn data_rows_are_hits_with_their_attributes() {
     let c = fixture();
     let mut env = c.env.clone();

@@ -137,9 +137,17 @@ impl Op {
         match self {
             Self::Count | Self::Rate | Self::Let | Self::Join { .. } => &[],
             Self::Sum | Self::Cv | Self::Median => {
-                &["words", "lines", "chars", "prosewords", "carry"]
+                &["words", "lines", "chars", "prosewords", "carry", "value"]
             }
-            Self::Min | Self::Max => &["words", "lines", "chars", "prosewords", "carry", "level"],
+            Self::Min | Self::Max => &[
+                "words",
+                "lines",
+                "chars",
+                "prosewords",
+                "carry",
+                "value",
+                "level",
+            ],
         }
     }
 }

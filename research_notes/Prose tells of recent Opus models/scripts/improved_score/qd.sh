@@ -1,0 +1,1 @@
+d=${1%/}; o=$2/$(basename $d); B=../target/release/satz; $B query --json --path $d/ '(file :path ?p @p (sentence :prose ?t @t :node ?i @i))' > $o.s.json 2>$o.err; $B query --json --path $d/ '(file :path ?p @p :prosewords ?n @n)' > $o.n.json 2>>$o.err

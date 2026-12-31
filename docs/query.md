@@ -329,7 +329,7 @@ aggregate := "(" "count" (@capture | ?variable | pattern) capture? filter? ")"
           | "(" "join" (@capture | ?variable) ("template" "separator"?)? capture? ")"
           | "(" "rate" (@capture | pattern) @key-capture capture? filter? ")"
           | "(" "let" capture gexpr filter? ")"
-measure  := ":words" | ":lines" | ":chars" | ":prosewords" | ":carry" | :defined-key
+measure  := ":words" | ":lines" | ":chars" | ":prosewords" | ":carry" | ":value" | :defined-key
 filter   := "(" (">" | ">=" | "<" | "<=") gexpr ")"
 gexpr    := number | $param | ?variable | @output | "(" ("+" | "-" | "*" | "/" | "min" | "max") gexpr+ ")"
           ; variables: group keys; outputs: of earlier aggregates
@@ -494,8 +494,10 @@ $ satz query '(file :path ?f (paragraph) @p) (group ?f (count @p @n) (sum :words
   capture. Empty captures count 0, so `(file (code)? @c) @f` reports files
   without code as 0.
 - `sum`, `min`, `max`, `cv` and `median` read `:words`, `:lines`, `:chars`,
-  `:prosewords`, `:carry` or a defined key from the distinct nodes of a capture;
-  `min` and `max` also read `:level`, or the numeric values of a `?variable`.
+  `:prosewords`, `:carry`, `:value` or a defined key from the distinct nodes of
+  a capture; `min` and `max` also read `:level`, or the numeric values of a
+  `?variable`. `:value` adds each row of a lint data table once, however many
+  matches it has, and skips values that are no number.
   Over a value capture, `min` and `max` read its distinct values, and `sum`,
   `cv` and `median` every match's value. With no operand, the result is
   unbound. `(median :carry @s @m)` is the middle value, or the mean of the

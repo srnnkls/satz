@@ -1,5 +1,7 @@
 # Does `ai-wording` read wording or form? (own measurement, 2026-12-30)
 
+> These figures describe the first version of the rule. `improved_score.md` describes the current one.
+
 `repo_docs.md` compared documents credited to Claude in 2026 with human documents from 2022. The groups differ in more than their author: layout, length, kind of document and age all differ. This run asks how much of the result those differences explain. Scripts: `scripts/form_leaks/`. Document texts and scored repository names are not in this repository.
 
 ## Form alone separates the first groups
