@@ -1,5 +1,7 @@
 # A better `ai-wording` (own measurement, 2026-12-31)
 
+The weights and the limit described here have since been replaced by those in `strict_limit.md`. The figures below hold for the 1,000-word version.
+
 The first rule (`satz_rule.md`) missed most text by Opus 4.5 and 4.6 and half of Gemini's. This run looks for what limits it. Scripts: `scripts/improved_score/`.
 
 ## What changed

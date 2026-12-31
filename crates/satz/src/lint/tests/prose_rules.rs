@@ -189,6 +189,7 @@ fn wording_adds_the_weight_of_each_word_a_file_holds_once() {
         ("sits", "6"),
         ("the whole", "4"),
         ("anyone", "2.5"),
+        ("so", "5"),
         ("perhaps", "-4"),
     ]);
     let scores = |max: f64, text: &str| -> Vec<String> {
@@ -206,8 +207,8 @@ fn wording_adds_the_weight_of_each_word_a_file_holds_once() {
     };
 
     let ten = "It sits and sits. Anyone sees the\nwhole. Perhaps so.\n";
-    assert_eq!(scores(0.0, ten), message("8.5", "0", "sits, the whole"));
-    assert_eq!(scores(8.5, ten), Vec::<String>::new());
+    assert_eq!(scores(0.0, ten), message("13.5", "0", "sits, the whole"));
+    assert_eq!(scores(13.5, ten), Vec::<String>::new());
 
     let repeated = "It sits here.\n\nIt sits here.\n\nOne two three four.\n";
     assert_eq!(scores(0.0, repeated), message("6.0", "0", "sits"));

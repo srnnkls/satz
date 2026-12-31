@@ -1,0 +1,20 @@
+c4_a.json.gz https://huggingface.co/datasets/allenai/c4/resolve/main/en/c4-train.00007-of-01024.json.gz
+c4_b.json.gz https://huggingface.co/datasets/allenai/c4/resolve/main/en/c4-train.00511-of-01024.json.gz
+cnn.parquet https://huggingface.co/datasets/abisee/cnn_dailymail/resolve/main/1.0.0/train-00001-of-00003.parquet
+xsum.parquet https://huggingface.co/datasets/EdinburghNLP/xsum/resolve/main/data/train-00000-of-00001.parquet
+wiki.parquet https://huggingface.co/datasets/legacy-datasets/wikipedia/resolve/main/data/20220301.en/train-00003-of-00041.parquet
+so.parquet https://huggingface.co/datasets/mikex86/stackoverflow-posts/resolve/main/stackoverflow-posts-00040-of-00058.parquet
+yelp.parquet https://huggingface.co/datasets/Yelp/yelp_review_full/resolve/main/yelp_review_full/train-00000-of-00001.parquet
+amazon.parquet https://huggingface.co/datasets/fancyzhx/amazon_polarity/resolve/main/amazon_polarity/train-00001-of-00004.parquet
+imdb.parquet https://huggingface.co/datasets/stanfordnlp/imdb/resolve/main/plain_text/unsupervised-00000-of-00001.parquet
+arxiv.parquet https://huggingface.co/datasets/ccdv/arxiv-summarization/resolve/main/document/train-00004-of-00015.parquet
+gutenberg.parquet https://huggingface.co/datasets/sedthh/gutenberg_english/resolve/main/data/train-00001-of-00037-9f227d74fc154ce9.parquet
+blogs.zip https://huggingface.co/datasets/barilan/blog_authorship_corpus/resolve/main/data/blogs.zip
+gh0.parquet https://huggingface.co/datasets/codeparrot/github-code/resolve/main/data/train-00000-of-01126.parquet
+gh1.parquet https://huggingface.co/datasets/codeparrot/github-code/resolve/main/data/train-00300-of-01126.parquet
+gh2.parquet https://huggingface.co/datasets/codeparrot/github-code/resolve/main/data/train-00600-of-01126.parquet
+gh3.parquet https://huggingface.co/datasets/codeparrot/github-code/resolve/main/data/train-00900-of-01126.parquet
+gh4.parquet https://huggingface.co/datasets/codeparrot/github-code/resolve/main/data/train-01100-of-01126.parquet
+pile.zst https://huggingface.co/datasets/monology/pile-uncopyrighted/resolve/main/train/07.jsonl.zst (first 700 MB)
+persuade.csv https://huggingface.co/datasets/realbenpope/PERSUADE_manageable/resolve/main/persuade_full_text.csv
+git/ELLIPSE-Corpus https://github.com/scrosseye/ELLIPSE-Corpus

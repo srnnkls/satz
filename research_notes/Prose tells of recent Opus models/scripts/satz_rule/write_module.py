@@ -9,7 +9,7 @@ description: A learned score for wording that reads like AI text. Off until enab
 default: off
 params:
   min-words: 100
-  ai-wording: {{max: 20}}
+  ai-wording: {{max: 40}}
 data:
   weights: {{{t}}}
 ---
@@ -28,11 +28,15 @@ word or phrase of the `weights` table that the file's prose holds adds its
 weight once, however often it occurs: positive where models use it more and
 negative where people do. The rule reports a file of at least `min-words`
 prose words whose sum is above `max`. The message names the words the file
-holds that weigh 3.5 or more.
+holds that weigh 4 or more, except words of one to three letters.
+
+At the default `max` of 40, about 1 in 1,200 older human texts is reported. Set
+it to 65 or 70 where a false alarm costs more than a miss, as in a check that
+blocks a merge.
 
 The weights are a logistic regression over texts by people and by several
-vendors' models in eleven genres, and over documents from public
-repositories. Set your own under `[lint.config.ai-wording.weights]`.
+vendors' models in eleven genres, over documents from public repositories and
+over human texts from before ChatGPT. Set your own under `[lint.config.ai-wording.weights]`.
 
 {F}sq
 (rule ai-wording
@@ -40,7 +44,7 @@ repositories. Set your own under `[lint.config.ai-wording.weights]`.
   :at @f
   (row :table "weights" :key ?w) @row
   (file :prosewords (>= $min-words) (sentence :prose (word ?w))) @f
-  (row :table "weights" :key ?w @named :value (>= 3.5))?
+  (row :table "weights" :key ?w @named :key /.{{4}}/ :value (>= 4))?
   (group @f
     (sum :value @row @score (> $max))
     (join @named "{{@named}}" ", " @words)))
@@ -49,10 +53,11 @@ repositories. Set your own under `[lint.config.ai-wording.weights]`.
 ### Matches
 
 {F}md min-words=0
-Afterward the crew kept the whole plan, though the harder part sits somewhere else.
+Afterward the crew kept the whole plan. The harder part sits elsewhere, and nobody
+was honest about it.
 {F}
 
-{F}md min-words=0 weights.gizmo=25
+{F}md min-words=0 weights.gizmo=45
 Our gizmo spins.
 {F}
 
@@ -67,7 +72,8 @@ Of course the harder part is "roughly" what we have, and `afterward` is code.
 {F}
 
 {F}md
-Afterward the crew kept the whole plan, though the harder part sits somewhere else.
+Afterward the crew kept the whole plan. The harder part sits elsewhere, and nobody
+was honest about it.
 {F}
 ''')
 print(len(v))

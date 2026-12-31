@@ -18,7 +18,7 @@ connect, [`std/typeset`](#typeset) on typesetting conventions, and
 | `std/prose-semantic`, off by default | `exemplar-echo`, `recap-echo` | `threshold` per rule, `exemplars` table |
 | `std/cohesion`, off by default | see [Cohesion](#cohesion) | `min-words` (300), a threshold per rule |
 | `std/typeset`, off by default | see [Typeset](#typeset) | `caps-words` table |
-| `std/ai-text`, off by default | `ai-wording` | `min-words` (100), `max` (20), `weights` table |
+| `std/ai-text`, off by default | `ai-wording` | `min-words` (100), `max` (40), `weights` table |
 
 Every std rule reports a warning. None edits files. The modules live in the crate's `std/`
 directory as ordinary [modules](lint.md#modules), each rule with its Matches
@@ -277,12 +277,12 @@ module with `--enable std/typeset`.
 ## AI text
 
 `std/ai-text` holds one rule, `ai-wording`, that scores the wording of a whole
-file. Its `weights` table lists 1,000 words and word pairs. Each entry that
+file. Its `weights` table lists 2,500 words and word pairs. Each entry that
 the file's prose holds adds its weight once, however often it occurs: positive
 where language models use the word more than people do and negative where
 people use it more. The rule reports a file of at least `min-words` (100)
-prose words whose sum is above `max` (20), and its message names the words
-the file holds that weigh 3.5 or more. Enable it with `--enable std/ai-text`.
+prose words whose sum is above `max` (40), and its message names the words
+the file holds that weigh 4 or more, except words of one to three letters. Enable it with `--enable std/ai-text`.
 
 ```bash
 cat > notes.md <<'EOF'
@@ -300,44 +300,59 @@ EOF
 
 ```console
 $ satz lint notes.md --enable std/ai-text
-notes.md:1:1: warning [ai-wording] the wording scores 34.1, above 20, and reads like AI text: nobody, afterward, and nobody, honest, harder
+notes.md:1:1: warning [ai-wording] the wording scores 49.2, above 40, and reads like AI text: nobody, and nobody, afterward, honest
 ```
 
 The weights come from a logistic regression over 26,123 texts by models of
-six vendors, the 23,436 human texts they were rewritten from, and 1,612
-documents from public repositories. None of the texts below was used to fit
-them. Every rate is the share of files that satz reports at the default:
+six vendors, the 23,436 human texts they were rewritten from, 1,612 documents
+from public repositories and 41,033 more human texts from before ChatGPT. None
+of the texts below was used to fit them. `max` decides how many human files
+are reported by mistake:
+
+| `max` | Human texts reported | Repository documents credited to Claude | Pull requests by Claude Opus 4.6 and later, 300 words or more | The same, 100 to 300 words |
+|---|---|---|---|---|
+| 40 (default) | 0.085%, 1 in 1,200 | 92% | 97% | 68% |
+| 50 | 0.029%, 1 in 3,400 | 91% | 94% | 47% |
+| 65 | 0.009%, 1 in 12,000 | 87% | 85% | 25% |
+| 70 | 0.001%, 1 in 81,000 | 84% | 81% | 17% |
+
+The human column counts 81,369 texts of 100 words or more, all written before
+December 2022: web pages, news, encyclopedia articles, books, papers, blogs,
+reviews, forum posts, court opinions, patents, repository documents and essays
+by students and learners of English. At 70 a single one is reported, so the
+true rate can be as high as 0.007%. Keep the default for a hint to the writer,
+and set 65 or 70 for a check that blocks a merge.
+
+The share reported at the default differs by kind of text:
 
 | Text | Files of 300 words or more | Reported | Files of 100 to 300 words | Reported |
 |---|---|---|---|---|
-| Human design documents and manuals | 1,714 | 0.1% | 237 | 0% |
-| Repository documents from 2024 or earlier | 548 | 1.1% | | |
-| Human pull request descriptions | 932 | 1.4% | 7,959 | 1.0% |
-| Human articles, stories and forum posts | 1,583 | 0.8% | 2,707 | 0.8% |
+| Human design documents and manuals | 1,714 | 0.2% | 237 | 0% |
+| Repository documents from 2024 or earlier | 548 | 0.5% | | |
+| Human pull request descriptions | 932 | 1.7% | 7,959 | 0.4% |
+| Human articles, stories and forum posts | 1,583 | 0.4% | 2,707 | 0.3% |
 | Repository documents credited to Claude Opus 5 and later | 250 | 96% | | |
-| Repository documents credited to Claude Opus 4.5 to 4.8 | 164 | 91% | | |
-| Repository documents credited to Codex, Copilot, Cursor or Gemini | 59 | 92% | | |
-| Pull request descriptions by Claude Opus 5 and later | 256 | 96% | 201 | 81% |
-| Essays by Claude Opus 5 and later | 434 | 98% | 106 | 58% |
-| Essays by GPT 5.6 to 6.2 | 532 | 86% | 428 | 68% |
-| Essays by Gemini 3.8 and 4 | 619 | 81% | 188 | 51% |
+| Repository documents credited to Claude Opus 4.5 to 4.8 | 164 | 93% | | |
+| Repository documents credited to Codex, Copilot, Cursor or Gemini | 59 | 93% | | |
+| Pull request descriptions by Claude Opus 5 and later | 256 | 96% | 201 | 76% |
+| Essays by Claude Opus 5 and later | 434 | 98% | 106 | 50% |
+| Essays by GPT 5.6 to 6.2 | 532 | 84% | 428 | 64% |
+| Essays by Gemini 3.8 and 4 | 619 | 82% | 188 | 45% |
 
 The credited repository documents were added by a commit whose co-author line
 names the tool, so a person may have written or edited part of them. They come
-from repositories that the fit never saw.
+from repositories that the fit never saw. Long human pull requests are
+reported most among the human groups; at 65 one of the 932 is left.
 
-The rate for human files hardly depends on length, while AI text scores higher
-the longer it is, so short files are missed more often. At
-`max = 15` the rule reports 1.9% of the human articles and 93% of the GPT
-essays. Files made of short generated lines, such as changelogs, can score
-just above 20. Opus 4.5 is missed most among the Claude versions: 11 of 16
-repository documents are reported.
+AI text scores higher the longer it is, so short files are missed more often.
+Opus 4.5 is missed most among the Claude versions: 11 of 16 repository
+documents are reported.
 
 The score holds when form is taken out. On 250 words of plain sentences
-without lists, headings, code or emphasis, the rule reports 86% of the
-documents credited to Claude and 0.8% of the human ones. Projects that ban AI
-text mostly keep scoring like people: in 2026 their median text is above 20 in
-2 of 24 projects, against 41 of 71 random projects without a ban.
+without lists, headings, code or emphasis, the rule reports 88% of the
+documents credited to Claude and 0.4% of the human ones. Projects that ban AI
+text mostly keep scoring like people: in 2026 their median text is above 40 in
+2 of 24 projects, against 40 of 71 random projects without a ban.
 
 A finding says that a file reads like AI text. It does not show who wrote it,
 and it names no single phrase to fix. A project that wants other words sets
@@ -348,7 +363,7 @@ its own table:
 max = 10
 
 [lint.config.ai-wording.weights]
-roughly = 5.9
-nobody = 6.3
-perhaps = -5.3
+roughly = 6
+nobody = 5.7
+perhaps = -4.7
 ```

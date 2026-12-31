@@ -44,7 +44,7 @@ typeset.md:3:35: warning [bold-emphasis] bold in running text; emphasize through
 
 ```scrut
 $ printf '# Notes\n\nAfterward the crew kept the whole plan. The harder part sits elsewhere, and nobody was honest about it.\n' > ai.md && printf '# Notes\n\nHowever, there are various reasons to keep the plan, or not. Perhaps it was sound.\n' > human.md && printf '[lint.config.ai-wording]\nmin-words = 10\n' > satz.toml && satz lint ai.md human.md --enable std/ai-text
-ai.md:1:1: warning [ai-wording] the wording scores 41.7, above 20, and reads like AI text: nobody, afterward, and nobody, honest, harder
+ai.md:1:1: warning [ai-wording] the wording scores 54.2, above 40, and reads like AI text: nobody, and nobody, afterward, honest
 ```
 
 ```scrut
