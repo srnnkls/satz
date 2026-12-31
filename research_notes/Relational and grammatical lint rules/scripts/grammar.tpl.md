@@ -9,13 +9,17 @@ params:
   absent-subject: {max: 1.5}
   unmet-noun: {max: 3}
 data:
-  # `{det} ... {act}` is a determiner, up to three words and the verb.
-  acting: ["{det} ... {act}"]
+  # `{det} ... {act}` is a determiner, up to three words and the verb. `*s` is
+  # a word that ends in "s", here a plural noun.
+  acting: ["{det} ... {act}", "{det-plural} ... *s {act-plural}"]
   # The same verbs after a person, or after a word that hides who acts.
-  person-acting: ["{person} {act}"]
+  person-acting: ["{person} {act}", "{person}s {act-plural}", "{person-plural} {act-plural}", "helps {act-plural}", "does {act-plural}"]
   act: [answers, asks, buys, carries, decides, draws, earns, guards, hides, holds, judges, keeps, kills, lands, lives, loses, owns, pays, picks, reaches, refuses, rests, says, settles, sits, speaks, stands, stays, survives, touches, wins]
+  act-plural: [answer, ask, buy, carry, decide, draw, earn, guard, hide, hold, judge, keep, kill, land, lose, pay, pick, reach, refuse, rest, say, settle, sit, speak, stand, stay, survive, touch, win]
   det: [a, an, another, any, each, every, its, one, our, that, the, their, this, your]
+  det-plural: [all, both, four, its, many, most, our, some, the, their, these, those, three, two, your]
   person: [admin, administrator, agent, anyone, attacker, author, buyer, caller, child, client, community, company, contributor, court, customer, developer, engineer, everyone, government, group, guest, he, human, it, law, maintainer, man, manager, member, nobody, one, operator, organization, owner, partner, person, player, programmer, reader, researcher, reviewer, seller, she, someone, student, teacher, team, that, user, vendor, visitor, what, which, who, woman, writer, you]
+  person-plural: [children, companies, men, others, parties, people, women]
   # Nouns people write "the" before although nothing introduced them, from
   # human documentation written before 2022.
   familiar: %FAMILIAR%
@@ -30,7 +34,8 @@ and a habit in "the response carries a header".
 
 There is no parser behind them. A determiner in front and the `-s` of the verb
 show most subjects, and the patterns read `:prose`, so code spans, markup and
-double-quoted text are left out. They miss plural subjects and past tenses.
+double-quoted text are left out. They miss past tenses and
+subjects without a determiner.
 
 The first four rules report a habit: a file that does it at least twice, and
 more often than 95 of 100 human documents. The last three report each place.
@@ -44,12 +49,11 @@ since a config that decides may set a value, pick a file or fail.
 ```sq
 (define (acting) (sentence :prose (phrase "acting") :prose (not (phrase "person-acting"))))
 (rule acting-thing
-  :message "\"{?verb}\" has a thing as its subject, a habit in this file ({@r.1} per 1,000 words); say what happens, or who does it"
-  :at @s
-  (row :table "act" :value ?verb)
+  :message "a thing is the subject of a verb for people, a habit in this file ({@r.1} per 1,000 words); say what happens, or who does it"
+  :at @m
   (file :prosewords (>= $min-words) :prosewords ?words
-    (sentence :prose (phrase "acting") :prose (not (phrase "person-acting")) :prose (word ?verb)) @s) @f
-  (group @s @f ?words ?verb
+    (sentence :prose (phrase "acting") @m :prose (not (phrase "person-acting")))) @f
+  (group @m @f ?words
     (rate [(acting)] @f @r (> $max))
     (let @n (/ (* @r ?words) 1000) (> (- $min-places 0.5)))))
 ```
@@ -64,6 +68,10 @@ The response carries two headers.
 The second gate always refuses unsigned builds.
 ```
 
+```md min-words=0 min-places=1 max=0
+The two headers carry the same token.
+```
+
 ### Passes
 
 ```md min-words=0 min-places=1 max=0
@@ -72,6 +80,10 @@ The response has two headers.
 
 ```md min-words=0 min-places=1 max=0
 The new maintainer decides which patches to merge.
+```
+
+```md min-words=0 min-places=1 max=0
+The two maintainers decide which patches to merge.
 ```
 
 ```md min-words=0 min-places=1 max=400

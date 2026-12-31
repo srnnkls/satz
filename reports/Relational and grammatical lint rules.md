@@ -10,7 +10,7 @@ The columns give the share of documents that a rule reports, among documents tha
 
 | Rule | Reports | Praised | Human | Opus 4.x | Opus 5 |
 |---|---|---|---|---|---|
-| `acting-thing` | "the gate refuses", "the response carries" as a habit | 4% | 1% | 26% | 50% |
+| `acting-thing` | "the gate refuses", "the headers carry" as a habit | 4% | 1% | 29% | 52% |
 | `trailing-so` | sentences that end ", so the second call is free" as a habit | 4% | 3% | 9% | 32% |
 | `absent-subject` | "nothing reads the file", "no job waits" as a habit | 1% | 3% | 15% | 26% |
 | `unmet-noun` | "the gate" in a text that has mentioned no gate, as a habit | under 1% | 5% | 11% | 16% |
@@ -18,7 +18,7 @@ The columns give the share of documents that a rule reports, among documents tha
 | `what-cleft` | "the lock is what keeps the order" | under 1% | 1% | 8% | 8% |
 | `verdict-opener` | a sentence that opens "That is a" | 11% | under 1% | 5% | 8% |
 
-Two of the four habits in one document are the best sign. They occur in 1% of the human documents and 40% of Opus 5's.
+Two of the four habits in one document are the best sign. They occur in 1% of the human documents and 41% of Opus 5's.
 
 `acting-thing` reports a relation between two words. "Carries" is fine after "the rider" and becomes a habit after "the response", "the row" and "the flag". Opus 5 uses "carries" with a thing 58 times as often as people do, "refuses" about 100 times. Users have noticed it too and describe Opus 5 as "constantly using inanimate nouns as the subjects" ([thread](https://news.ycombinator.com/item?id=49296860)) [S].
 
@@ -30,7 +30,7 @@ In documents written from the same briefs, the four habits still separate Opus f
 
 Whether readers mind is less clear. They quote sentences with a verdict opener or a what-cleft as bad more than twice as often as others. For `unmet-noun`, `trailing-so` and `acting-thing` the difference is about two percentage points, and for `absent-subject` and `needless-own` there is none [own]. Professional editors left most of these constructions in place. The habits are therefore evidence of machine writing first, and advice on style second.
 
-Scientific prose uses things as subjects as a matter of course ([study](https://www.researchgate.net/publication/222860315)) [S]. The rule only counts 31 verbs, and a file must exceed the rate that 96 of 100 human documents stay under.
+Scientific prose uses things as subjects as a matter of course ([study](https://www.researchgate.net/publication/222860315)) [S]. The rule only counts about 30 verbs, and a file must exceed the rate that 96 of 100 human documents stay under.
 
 The documentation of satz exceeds two of the limits itself. `docs/query.md` has "holds" with a thing as its subject eleven times.
 
@@ -46,6 +46,12 @@ The documentation of satz exceeds two of the limits itself. `docs/query.md` has 
 
 Some well-known marks bother readers less than expected. Lists of three, closing "-ing" clauses and short sentences after long ones are quoted less often than other sentences of the same length [own].
 
+## Would a tagger help?
+
+Not enough for now. A part-of-speech tagger of about 0.5 MB could run in under a millisecond per file, but in documentation it often reads a verb as a plural noun, as in "`x` names a pattern" ([tagging in Rust](../research_notes/Relational%20and%20grammatical%20lint%20rules/tagging_in_rust.md)).
+
+The one rule that could gain is `acting-thing`. In a sample of each document, spaCy's tags find 56% of Opus 5's documents with it, and the determiner and the "-s" alone 34%. Plural subjects make up a good part of the gap. satz now finds many of them with an ending in a phrase table: `{det-plural} ... *s {act-plural}` holds "the two headers carry" [own].
+
 ## Next step
 
-`slop` could count the habits. A document with either a `slop` finding or two habits covers 66% of Opus 5's documents, where `slop` alone finds 53%. It would also report 0.5 to 1% of the human documents, against none now [own].
+`slop` could count the habits. A document with either a `slop` finding or two habits covers 66% of Opus 5's documents, where `slop` alone finds 53%. It would also report 0.5 to 1.3% of the human documents, against none now [own].

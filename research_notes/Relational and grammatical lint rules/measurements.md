@@ -77,24 +77,24 @@ Share of documents with 300 prose words or more that a rule reports. Praised set
 
 | Rule | Limit | Praised dev / test | Human dev / test | Opus 4 dev / test | Opus 5 dev / test | Pairs human / Opus |
 |---|---|---|---|---|---|---|
-| `acting-thing` | 0.75 | 2.7 / 3.8 | 1.3 / 1.1 | 21 / 26 | 54 / 50 | 2.5 / 15 |
+| `acting-thing` | 0.75 | 2.7 / 4.2 | 1.3 / 1.1 | 23 / 29 | 58 / 52 | 2.5 / 15 |
 | `trailing-so` | 2.25 | 3.0 / 4.1 | 2.9 / 2.8 | 11 / 9.3 | 32 / 32 | 2.5 / 30 |
 | `absent-subject` | 1.5 | 4.0 / 0.7 | 1.4 / 2.9 | 15 / 15 | 31 / 26 | 7.5 / 15 |
 | `unmet-noun` | 3 | 0.6 / 0.2 | 3.6 / 4.7 | 9.8 / 11 | 16 / 16 | 2.5 / 18 |
 | `needless-own` | | 5.9 / 5.1 | 2.5 / 1.6 | 13 / 8.8 | 34 / 29 | 0 / 9.1 |
 | `what-cleft` | | 0.6 / 0.2 | 0.7 / 0.7 | 5.7 / 7.7 | 10 / 8.0 | 0 / 0 |
 | `verdict-opener` | | 3.4 / 11 | 0.4 / 0.5 | 6.2 / 4.9 | 13 / 8.4 | 0 / 9.1 |
-| two of the first four | | 0.4 / 0.6 | 0.5 / 0.7 | 9.0 / 13 | 43 / 40 | 0 / 18 |
+| two of the first four | | 0.4 / 0.8 | 0.5 / 0.7 | 9.6 / 14 | 44 / 41 | 0 / 18 |
 
 The limits are per 1,000 prose words: the lowest that at most 4% of the praised and of the human development documents exceed.
 
-Readers quote 27.5% of the sentences with a verdict opener (n=69) and 24.4% of those with a what-cleft (n=41), against 11%. For `unmet-noun` it is 13.0 against 11.2% (n=1,389), for `trailing-so` 13.9 against 11.4% (n=252), for `acting-thing` 13.4 against 11.4% (n=576). `absent-subject` and `needless-own` make no difference.
+Readers quote 27.5% of the sentences with a verdict opener (n=69) and 24.4% of those with a what-cleft (n=41), against 11%. For `unmet-noun` it is 13.0 against 11.2% (n=1,389), for `trailing-so` 13.9 against 11.4% (n=252), for `acting-thing` 13.1 against 11.4% (n=640). `absent-subject` and `needless-own` make no difference.
 
-Editors changed little: `acting-thing` fell from 0.55 to 0.45 per 1,000 words, `unmet-noun` rose from 6.6 to 7.1. The other rules have fewer than ten hits there.
+Editors changed little: `acting-thing` fell from 0.60 to 0.50 per 1,000 words, `unmet-noun` rose from 6.6 to 7.1. The other rules have fewer than ten hits there.
 
 ### Verbs of `acting-thing`
 
-Uses per 100,000 words, 5.5 million human words and 1.5 million by Opus 5.
+Uses in the singular per 100,000 words, 5.5 million human words and 1.5 million by Opus 5.
 
 | Verb | Human | Opus 5 |
 |---|---|---|
@@ -109,17 +109,31 @@ Uses per 100,000 words, 5.5 million human words and 1.5 million by Opus 5.
 
 "tells", "knows", "wants", "sees" and "dies" are common in the praised books and are left out. So are verbs that look like a plural noun: "names", "counts", "reads", "hands".
 
+### What it misses without a parser
+
+The same verbs in spaCy's parses of up to 45 sentences per document ([script](scripts/gap.py)). The first columns count uses per 1,000 words, the last three the share of documents with two uses or more.
+
+| Subject and verb | Human | Opus 5 | Human documents | Opus 5 documents | Pairs human / Opus |
+|---|---|---|---|---|---|
+| singular, present, with a determiner | 0.06 | 2.12 | 0.5% | 34% | 2.5 / 12% |
+| singular, present | 0.08 | 2.61 | 0.7% | 42% | 2.5 / 12% |
+| plural, present | 0.02 | 0.89 | 0.2% | 13% | 0 / 0 |
+| past | 0.01 | 0.29 | 0 | 1.6% | 0 / 0 |
+| all | 0.11 | 3.80 | 0.9% | 56% | 2.5 / 21% |
+
+The rule reads plural subjects with the phrase `{det-plural} ... *s {act-plural}`, which raised its share from 50 to 52% of Opus 5's documents and left the human share at 1.1%. "own" and "live" are left out of `act-plural`, since "has its own" fits the pattern. A pattern for past tenses finds them only three times as often in Opus's documents as in human ones, so there is none.
+
 ### Together with `slop`
 
 | Documents | `slop` | Two habits | Either |
 |---|---|---|---|
-| 303 praised pages | 0 | 1.0% | 1.0% |
+| 303 praised pages | 0 | 1.3% | 1.3% |
 | 214 human repository documents | 0 | 0.5% | 0.5% |
-| 350 PEPs and RFCs | 0 | 0.9% | 0.9% |
-| 182 by Opus 4.x | 52% | 13% | 53% |
-| 274 by Opus 5 | 53% | 39% | 66% |
+| 350 PEPs and RFCs | 0 | 1.1% | 1.1% |
+| 182 by Opus 4.x | 52% | 14% | 53% |
+| 274 by Opus 5 | 53% | 41% | 66% |
 | 33 by Opus from a brief | 0 | 18% | 18% |
 
 ### Speed
 
-268 documents take 0.20 s without the module and 0.95 s with it, so the module costs 2.8 ms per file. `std/clarity` costs 5.7 ms.
+268 documents take 0.20 s without the module and about 1.0 s with it, so the module costs 3 ms per file. `std/clarity` costs 5.7 ms.
