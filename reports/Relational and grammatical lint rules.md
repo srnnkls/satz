@@ -52,6 +52,10 @@ Not enough for now. A part-of-speech tagger of about 0.5 MB could run in under a
 
 The one rule that could gain is `acting-thing`. In a sample of each document, spaCy's tags find 56% of Opus 5's documents with it, and the determiner and the "-s" alone 34%. Plural subjects make up a good part of the gap. satz now finds many of them with an ending in a phrase table: `{det-plural} ... *s {act-plural}` holds "the two headers carry" [own].
 
-## Next step
+## The habits in `slop`
 
-`slop` could count the habits. A document with either a `slop` finding or two habits covers 66% of Opus 5's documents, where `slop` alone finds 53%. It would also report 0.5 to 1.3% of the human documents, against none now [own].
+`slop` now counts `acting-thing`, `trailing-so` and `absent-subject` among its marks, with the limit raised from 10 to 11 per 1,000 words. In documents by Opus 5 that played no part in any choice it finds 69%, where it found 51% before. It still reports none of about 3,500 human and praised documents, because the wording has to look like a model's as well [own].
+
+In 107 pairs of essays, the text readers liked less has more marks in 93% of the cases, about as before (92%). The yes-or-no answer got less selective on essays: it now reports 83% of the preferred ones, up from 73%. Both texts of these pairs come from Opus 4.8 [own].
+
+`unmet-noun` stays out of the count. Essays and web pages by people are full of nouns that nothing introduced, and with them `slop` would report 94% of the preferred essays in the half used for development [own]. The remaining three rules don't agree with the votes on which models write slop.
