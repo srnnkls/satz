@@ -2,7 +2,9 @@
 
 Readers understand expository prose better when clauses are not set inside other clauses and when words are familiar. One experiment on software requirements adds that a pronoun needs a single possible referent. Current AI documents have a fault related to the first point, and a linter can see it. In 46% of the repository documents credited to Claude Opus 5, Fable 5 or later models, semicolons, colons, dashes and brackets hold at least one sentence together. In documents from 2022 or earlier the share is 5% ([measurements](../research_notes/Lint%20rules%20for%20readable%20prose/measurements.md) [own]). Annotators use the word slop mostly for other faults: text that is beside the point, padded or vague. A linter reaches those only in part.
 
-The 16 rules of `std/clarity` name passages to look at. The rule `slop` combines their marks with the `ai-wording` score to choose the files to edit first. It reports 32% of 457 documents credited to these models and none of 317 older human ones. In a small test, with language models as revisers and as readers, a full revision beat working through lint findings on all ten documents. After a full revision, a linter pass helped about as much as another plain pass.
+The rules of `std/clarity` name passages to look at. The rule `slop` combines eight of their patterns with the `ai-wording` score to choose the files to edit first. It reports 51% of 457 documents credited to these models and none of 317 older human ones.
+
+**Corrected on 31 December 2026.** The first version of this report measured `slop` by other marks and advised revising a whole document before linting it. That advice came from a test with language models as readers. Human readers in [SlopBench](https://arxiv.org/abs/2612.40127) prefer a draft to its rewrite by the same model, and model judges prefer the rewrite, so the test cannot support it. The sections on `slop` and on revision now follow the human data ([new report](Explainable%20slop%20score%20and%20hints.md)).
 
 [S] marks a source read only as an abstract or a search snippet, so its figures are second-hand. [own] marks our unpublished measurements. The other sources were read directly, in full or in the relevant parts.
 
@@ -55,7 +57,7 @@ The two editor studies used models such as GPT-4o and Claude 3.5 Sonnet and no d
 
 Older tells have faded. In web articles the em dash fell from 2.93 per 1,000 words in Opus 5 to 0.015 in Opus 5.5 ([Graphite](https://graphite.io/research/ai-tells-opus-5-5-update)). Phrases from plain-language lists, such as "in order to", now point to people: they occur in 34% of human documents and 1.8% of current Claude ones. A linter built from the word lists of style guides would pass most current AI text.
 
-## Four of the 16 rules single out current AI documents
+## Four of the first 16 rules single out current AI documents
 
 The table gives the share of documents with at least one finding [own]. "Manuals" are 350 design documents and manuals from before 2022, "Human" 214 other repository documents from 2022 or earlier, "Claude" 274 documents credited to Opus 5, Fable 5 or later. "Votes" is the share of Stack Exchange pairs won by the answer without the finding, where .50 means no link. The credits come from commits and name the tool, so a person may have written part of a document.
 
@@ -107,22 +109,22 @@ Relevance, padding and missing facts depend on the task. Language models have no
 
 `ai-wording` tells whether a file reads like AI text. At its default limit of 40 it reports 69 of 81,369 human texts from before ChatGPT, or 1 in 1,200 ([notes](../research_notes/Prose%20tells%20of%20recent%20Opus%20models/strict_limit.md) [own]). The limit was raised from 30 after these texts had been scored, so the figure is slightly flattering.
 
-`slop` asks for a score above the same limit and for at least two marks per 1,000 prose words. The marks are the patterns of nine clarity rules, from `packed-sentence` to `packed-cell` and from `comma-tail` to `stacked-hedge`. In current Claude documents nearly all marks come from the first four, since each of the other five occurs in at most 1.5% of them. On documents from repositories that never trained the score [own]:
+`slop` asks for a score above the same limit and for at least ten marks per 1,000 prose words. The marks are eight patterns with a rule each: joined colons, joined dashes, stacked negations, denied alternatives, announced claims, insertions, sentences over 40 words and paragraphs over 150. The first version counted nine other patterns and sided with human readers in 54% of 107 held-back essay pairs. On these pairs the eight marks agree with the readers in 92% ([measurements](../research_notes/Explainable%20slop%20score%20and%20hints/measurements.md) [own]). On documents from repositories that never trained the score [own]:
 
 | Documents | Files | `ai-wording` | `slop` |
 |---|---|---|---|
-| Opus 5, Fable 5 and later | 457 | 97.4% | 31.5% |
-| Opus 4.5 to 4.8 | 225 | 93.3% | 23.6% |
+| Opus 5, Fable 5 and later | 457 | 97.4% | 51.0% |
+| Opus 4.5 to 4.8 | 225 | 93.3% | 56.4% |
 | Human, 2022 or earlier | 317 | 0 | 0 |
 
-By this measure about a third of the current Claude documents need editing first. The others read like AI text and have few marked passages, which leaves their facts and their padding unchecked. The share depends on the limits: with the first limits and the four dropped rules it was 57.8%. Zero of 317 still allows a true rate of up to about 1% (95% confidence), and human documents written after 2022 were not part of the test. Unclear human prose usually scores low, so run `std/clarity` on it whatever the score says.
+Zero of 317 still allows a true rate of up to about 1% (95% confidence), and human documents written after 2022 were not part of the test. Unclear human prose usually scores low, so run `std/clarity` on it whatever the score says.
 
-The score is a poor target for a revision. In the revision test it stayed between 103 and 105 on average, while the readers preferred both first revisions to the original in all ten documents. When models edited human texts for clarity, an earlier version of the score rose in 94% of 153 cases ([notes](../research_notes/Prose%20tells%20of%20recent%20Opus%20models/doc_pairs.md) [own]). Published attempts to push such scores down cost quality:
+The score is a poor target for a revision. In the revision test below it stayed between 103 and 105 on average, whatever the revisers changed. When models edited human texts for clarity, an earlier version of the score rose in 94% of 153 cases ([notes](../research_notes/Prose%20tells%20of%20recent%20Opus%20models/doc_pairs.md) [own]). Published attempts to push such scores down cost quality:
 
 - Told to avoid the tells of AI prose, Opus 5 fell from 0.871 to 0.820 in mean task quality, and a detector's score did not fall ([HALO](https://arxiv.org/abs/2609.31876)).
 - Paraphrases trained against detectors were rated 2.51 of 5 by a language model, against 3.78 for plain paraphrases ([StealthRL](https://arxiv.org/abs/2602.08934)).
 
-## Revise the whole document first, then lint
+## The revision test used the wrong readers
 
 Language models revised ten documents credited to Opus 5 in four ways, all with the goal that the reader finds and understands what they need fastest. Two readers, also language models, ranked the versions without knowing their origin ([measurements](../research_notes/Lint%20rules%20for%20readable%20prose/measurements.md) [own]).
 
@@ -137,9 +139,9 @@ A reviser who works through findings mends the passages it is shown and little e
 
 The revisers judged all 28 findings on sentences worth acting on. Findings on list items and table cells were right in 9 of 10 cases on the originals and in 4 of 9 after a full revision. That is why their limits rose from 60 and 25 words to 80 and 40, after the test.
 
-The test is weak evidence. Revisers and readers come from one model family and may share its taste, and most margins were called slight. A script confirmed that no number, link or code span was lost. It did not check conditions or claims in words. The rules have not been tested with human readers.
+The readers of this test share the taste of the revisers. In SlopBench, people chose a rewrite over the draft in 27% of the readings, and model judges chose it in 94 to 100%. After sixteen local edits, people chose the edited essay in 46%, the draft in 16%, and called the rest a tie. The preference for a full revision in the table is therefore what model judges do anyway, and it shows nothing about people. A script confirmed that no number, link or code span was lost.
 
-For daily use this suggests an order. Revise the whole document for its reader, run `std/clarity`, and treat each finding as a question about the passage. Then compare numbers, names and conditions with the old version. `bare-comparison`, `unnamed-source` and `praise-word` ask for a fact, so leave the finding open when the fact is unknown. Models asked to add specifics tend to add ornament ([Chakrabarty et al. 2024](https://arxiv.org/abs/2409.14509)).
+Until people have compared such versions of documentation, edit the reported passages and leave the rest alone. Then compare numbers, names and conditions with the old version. `bare-comparison`, `unnamed-source` and `praise-word` ask for a fact, so leave the finding open when the fact is unknown. Models asked to add specifics tend to add ornament ([Chakrabarty et al. 2024](https://arxiv.org/abs/2409.14509)).
 
 ## Padding is the largest gap
 

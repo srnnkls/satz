@@ -117,6 +117,11 @@ With the first limits (60 words per item, 25 per cell) and the four dropped rule
 
 ## Revision tests
 
+Corrected later: the readers below are language models, and models prefer
+rewrites that people reject ([hints that help](../Explainable%20slop%20score%20and%20hints/hints_that_help.md)).
+The rankings say nothing about human readers. `slop` now counts other marks, see
+[the newer measurements](../Explainable%20slop%20score%20and%20hints/measurements.md).
+
 Ten documents credited to Opus 5 from the final half, revised by language models
 in four ways. All revisers had the same goal: the reader finds and understands
 what they need fastest, and nothing is lost.
