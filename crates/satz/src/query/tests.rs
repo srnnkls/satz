@@ -3219,6 +3219,8 @@ mod prose_aggregates {
                     "^honestly,",
                     "makes it ... clear",
                     "won't do",
+                    "both ... *s agree",
+                    "un{grade2}ened {matter}s",
                 ],
             ),
             ("grade", &["honest", "really {grade2}"]),
@@ -3237,6 +3239,12 @@ mod prose_aggregates {
             ("It makes it one two three four clear.", false),
             ("It makes it run, all clear.", false),
             ("That won’t do.", true),
+            ("Both of the drafts agree.", true),
+            ("Both of the draft agree.", false),
+            ("Both s agree.", false),
+            ("Unhardened questions remain.", true),
+            ("Unhardened question remain.", false),
+            ("Unhard questions remain.", false),
         ] {
             let text = format!("{text}\n");
             let found = rows("(sentence :prose (phrase \"remarks\")) @s", &text, &env).len();

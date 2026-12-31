@@ -417,7 +417,7 @@ in the pages and documents of the tables above. The limits were set on others.
 
 | Rule | Reports | Change | Praised | Human | Opus 5 |
 |---|---|---|---|---|---|
-| `acting-thing` | a thing with a verb for people: "the gate refuses", "the response carries", above 0.75 per 1,000 words | say what happens, or who does it | 3.6% | 0.5% | 49% |
+| `acting-thing` | a thing with a verb for people: "the gate refuses", "the headers carry", above 0.75 per 1,000 words | say what happens, or who does it | 4.3% | 0.5% | 52% |
 | `trailing-so` | a consequence at the end of a sentence: ", so the second call is free", above 2.25 | cut the ones a reader sees anyway, give the others a sentence | 6.3% | 2.3% | 32% |
 | `absent-subject` | "nothing reads the file", "no job waits", above 1.5 | say what does happen | 1.0% | 2.8% | 26% |
 | `unmet-noun` | "the gate" in a text that has mentioned no gate, above 3 | say which one, or introduce it | 0.3% | 7.0% | 16% |
@@ -426,12 +426,13 @@ in the pages and documents of the tables above. The limits were set on others.
 | `verdict-opener` | a sentence that opens "That is a" | join it to the one before, or cut the verdict | 3.0% | 0 | 8.4% |
 
 The first four report a habit and need two places at least, `min-places`. Two of
-the four habits in one document are rare among people: 1.0% of the praised and
-0.5% of the human documents have them, against 39% of Claude's.
+the four habits in one document are rare among people: 1.3% of the praised and
+0.5% of the human documents have them, against 41% of Claude's.
 
 The rules read a determiner, the words after it and the verb's `-s`, without a
-parser. Plural subjects and past tenses escape them. The verbs of `acting-thing`
-are in the `act` table and the subjects it leaves out in `person`. `unmet-noun`
+parser. Past tenses and subjects without a determiner escape them. The verbs of
+`acting-thing` are in the tables `act` and `act-plural`, the subjects it leaves
+out in `person` and `person-plural`. `unmet-noun`
 leaves out the nouns of `familiar`, about 420 that people write "the" before
 without introducing them, such as the browser or the caller. Add those of your
 project in `[lint.data]`:

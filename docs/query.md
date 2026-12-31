@@ -467,8 +467,10 @@ data:
 - Words match whole and in any case, with any whitespace between them. `'`
   matches a curly apostrophe too.
 - `{grade}` stands for any entry of the table `grade`, whose entries may have
-  slots of their own. A table that leads back to itself is an error.
+  slots of their own. `{matter}s` adds an ending, as in "questions". A table that leads back to itself is an error.
 - `...` stands for up to three words, none of which ends in punctuation.
+- `*` stands for one letter or more within a word: `the *s {act}` holds "the
+  drafts agree" with "agree" in the table `act`.
 - `^` at the front ties the entry to the start of the text.
 
 Unlike a `(row :table "remarks" :value ?w)` joined on `(word ?w)`, the test
