@@ -10,7 +10,7 @@ default: off
 params:
   min-words: 100
   ai-wording: {{max: 40}}
-  slop: {{max: 40, marks: 2}}
+  slop: {{max: 40, marks: 10, min-words: 300}}
 data:
   weights: {{{t}}}
 ---
@@ -82,36 +82,51 @@ was honest about it.
 ## slop
 
 A file that reads like AI text and needs editing: its wording scores above
-`max`, and it holds at least `marks` marks per 1,000 prose words. The marks are
-the patterns of std/clarity that name a passage: packed and interrupted
-sentences, overlong list items and table cells, comments at the end of a
-sentence, additive openers, bare comparisons, unnamed sources and stacked
-hedges.
+`max`, and it holds at least `marks` marks per 1,000 prose words. Each mark is
+a passage that readers call slop more often than its neighbors, and each has a
+rule in std/clarity that names one edit:
 
-The two measures are close to independent. A model's text with few marks reads
-well enough to leave alone, and a person's text with many is for std/clarity to
-report. Do not rewrite a text to lower its score: change what the marks point
-at, and look at the score afterwards.
+- statements joined by a colon or a dash
+- two negations in one sentence
+- ", not Y"
+- a remark that vouches for the next claim
+- a long insertion
+- a sentence of more than 40 words
+- a paragraph of more than 150 words
+
+Every mark counts one. Weights fitted to the readers' choices did no better.
+Ten marks per 1,000 words is more than 95 of 100 human documents have.
+
+Of two essays, readers preferred the one with fewer marks in 92% of the pairs
+held back for the test. The wording score is only a gate. It says little about
+which words to change, so edit what the marks name and look at the score
+afterwards.
 
 {F}sq
 (import std/clarity)
 (rule slop
-  :message "reads like AI text (wording {{@score.1}}, above {{$max}}) and has {{@rate.1}} passages to edit per 1,000 words; std/clarity names them"
+  :message "reads like AI text (wording {{@score.1}}, above {{$max}}) and has {{@marks.1}} marked passages per 1,000 words, above {{$marks}} (colons {{@colons.1}}, dashes {{@dashes.1}}, negations {{@negations.1}}, denials {{@denials.1}}, announcements {{@claims.1}}, insertions {{@insertions.1}}, long sentences {{@sentences.1}}, long paragraphs {{@paragraphs.1}}); std/clarity names the places"
   :at @f
   (row :table "weights" :key ?w) @row
   (file :prosewords (>= $min-words) (sentence :prose (word ?w))) @f
   (group @f
     (sum :value @row @score (> $max))
-    (rate [(packed) (interrupted) (packed-items) (packed-cells) (tailed)
-           (additive) (bare) (unnamed) (hedged)]
-      @f @rate (>= $marks))))
+    (rate [(coloned)] @f @colons)
+    (rate [(dashed)] @f @dashes)
+    (rate [(negated)] @f @negations)
+    (rate [(denied)] @f @denials)
+    (rate [(announced)] @f @claims)
+    (rate [(interrupted)] @f @insertions)
+    (rate [(sentence :prosewords (> 40))] @f @sentences)
+    (rate [(paragraph :prosewords (> 150))] @f @paragraphs)
+    (let @marks (+ @colons @dashes @negations @denials @claims @insertions @sentences @paragraphs) (>= $marks))))
 {F}
 
 ### Matches
 
 {F}md min-words=0
 Afterward the crew kept the whole plan. The harder part sits elsewhere, and nobody
-was honest about it; the plan held; the crew agreed.
+was honest about it: the crew agreed to keep the plan.
 {F}
 
 ### Passes
@@ -122,7 +137,7 @@ was honest about it.
 {F}
 
 {F}md min-words=0
-The plan is small; it holds; it fits.
+The writer drops the oldest entry: the cache holds one entry per key, and no more.
 {F}
 ''')
 print(len(v))

@@ -2,10 +2,15 @@
 description: Sentences a reader has to unpack, and words that say nothing. Off until enabled.
 default: off
 params:
+  min-words: 300
   packed-item: {max: 80}
   packed-cell: {max: 40}
-  long-sentence: {max: 50}
+  long-sentence: {max: 40}
   long-paragraph: {max: 150}
+  joined-colon: {max: 4.5}
+  joined-dash: {max: 2}
+  stacked-negation: {max: 3.5}
+  denied-alternative: {max: 1.5}
 data:
   wordy: {in order to: to, due to the fact that: because, in the event that: if, in spite of the fact that: although, despite the fact that: although, at this point in time: now, at the present time: now, for the purpose of: for, for the purposes of: for, with regard to: about, with regards to: about, in regard to: about, in regards to: about, with the exception of: except, prior to: before, subsequent to: after, a large number of: many, a small number of: a few, the majority of: most, has the ability to: can, have the ability to: can, has the capability to: can, is able to: can, are able to: can, on a daily basis: daily, on a weekly basis: weekly, on a monthly basis: monthly, on a regular basis: regularly, in close proximity to: near, make use of: use, makes use of: uses, making use of: using, by means of: by, each and every: every, first and foremost: first, in most cases: usually, a number of: several, a variety of: many, a wide variety of: many, a wide range of: many, a broad range of: many, a wide array of: many, a multitude of: many, a plethora of: many, a myriad of: many, numerous: many, take into consideration: consider, until such time as: until, in light of the fact that: because}
   praise: [seamless, seamlessly, robust, powerful, comprehensive, cutting-edge, state-of-the-art, best-in-class, world-class, enterprise-grade, production-grade, battle-tested, blazing, blazingly, lightning-fast, elegant, elegantly, intuitive, sophisticated, innovative, rock-solid, unparalleled, next-generation, game-changing, game-changer]
@@ -80,6 +85,156 @@ The cache (which holds the parsed tree of every file the last run read, keyed by
 The cache is dropped when the schema changes. It holds the parsed tree of every file the last run read.
 ```
 
+## joined-colon
+
+Statements joined by a colon in the middle of a sentence, in a file that does
+it more often than 95 of 100 human documents. The colon says that the second
+statement belongs to the first and leaves out how. A colon that introduces a
+list, an example or a value does not count, nor does one after a bold label.
+
+```sq
+(define (coloned) (sentence :prose #"(?:\S+ +){3,}\S+: +(?:\S+ +){4,}\S"
+  :prose (not #"\{|(?i:\b(?:following|follows?|below|examples?|like this|one of|note|see|values?|options?|includes?|included|including)\b)[^:]{0,40}: |: [^:;.]*,[^:;.]*,[^,:;.]*\b(?:and|or)\b")
+  :text (not #"^(?:\[.\] )?\*\*[^*\n]+\*\*[^:\n]{0,60}:")))
+(rule joined-colon
+  :message "a colon joins two statements, {@r.1} times per 1,000 words in this file; end the sentence there, or write how the two connect"
+  :at @s
+  (file :path ?p :prosewords (>= $min-words) (coloned) @all) @f
+  (file :path ?p (coloned) @s)
+  (group @s @f (rate @all @f @r (> $max))))
+```
+
+### Matches
+
+```md min-words=0 max=0
+The cache holds one entry per key: the writer drops the oldest one when it fills up.
+```
+
+### Passes
+
+```md min-words=0 max=0
+The cache holds one entry per key, so the writer drops the oldest one when it fills up. The command
+takes one of three values: `on`, `off` or `auto`.
+```
+
+```md min-words=0 max=50
+The cache holds one entry per key: the writer drops the oldest one when it fills up. It never
+reads an entry twice.
+```
+
+## joined-dash
+
+Statements joined by a dash, in a file that does it more often than human
+documents do. A dash after a bold label does not count. Editors who change such
+a sentence end it at the dash or cut what follows, each in a quarter of the
+cases.
+
+```sq
+(define (dashed) (sentence :prose #"^(?:\S+ +){2,}\S+(?: ?— ?| – )\S"
+  :text (not #"^(?:\[.\] )?\*\*[^*\n]+\*\*[^—–\n]{0,60}[—–]")))
+(rule joined-dash
+  :message "a dash joins two statements, {@r.1} times per 1,000 words in this file; end the sentence there, or cut what follows"
+  :at @s
+  (file :path ?p :prosewords (>= $min-words) (dashed) @all) @f
+  (file :path ?p (dashed) @s)
+  (group @s @f (rate @all @f @r (> $max))))
+```
+
+### Matches
+
+```md min-words=0 max=0
+The worker retries every job — a crash in the middle leaves no trace.
+```
+
+### Passes
+
+```md min-words=0 max=0
+The worker retries every job. A crash in the middle leaves no trace.
+```
+
+```md min-words=0 max=0
+- **Caller timeout** (5 s) — each call ends after this long.
+```
+
+## stacked-negation
+
+Two negations in one sentence, in a file where that is common. A reader has to
+undo both to learn what does happen.
+
+```sq
+(define (negated) (sentence :prose #"(?i)(?:\b(?:not|no|never|nothing|none|without|cannot|nobody)|\w+n['’]t)\b.*(?:\b(?:not|no|never|nothing|none|without|cannot|nobody)|\w+n['’]t)\b"))
+(rule stacked-negation
+  :message "two negations in one sentence, {@r.1} times per 1,000 words in this file; say what does happen, or split them"
+  :at @s
+  (file :path ?p :prosewords (>= $min-words) (negated) @all) @f
+  (file :path ?p (negated) @s)
+  (group @s @f (rate @all @f @r (> $max))))
+```
+
+### Matches
+
+```md min-words=0 max=0
+The scan does not stop at a file it cannot read.
+```
+
+### Passes
+
+```md min-words=0 max=0
+The scan skips a file it cannot read and goes on.
+```
+
+## denied-alternative
+
+"Y, not X", in a file where that is common. The denial helps where a reader
+would expect X. Elsewhere it argues with nobody.
+
+```sq
+(define (denied) (sentence :prose #"(?i), (?:and |but )?not [^.;:,]{1,70}(?:[.;:,)—!?]|$)" :prose (not #"(?i), (?:and |but )?not (?:only|just|to mention|that|because|least|all|every|always|necessarily|sure|yet)\b")))
+(rule denied-alternative
+  :message "\", not …\" denies an alternative, {@r.1} times per 1,000 words in this file; keep what holds and drop the rest, unless a reader would expect it"
+  :at @s
+  (file :path ?p :prosewords (>= $min-words) (denied) @all) @f
+  (file :path ?p (denied) @s)
+  (group @s @f (rate @all @f @r (> $max))))
+```
+
+### Matches
+
+```md min-words=0 max=0
+The limit applies to files, not directories.
+```
+
+### Passes
+
+```md min-words=0 max=0
+The limit applies to each file. It is not only a default, and not all files count.
+```
+
+## announced-claim
+
+A remark that vouches for the next claim or grades it: "the honest answer",
+"the real question", "to be clear", "worth stating". Readers of essays quote
+such sentences as the bad ones far more often than others.
+
+```sq
+(define (announced) (sentence :prose #"(?i)\b(?:to be (?:clear|honest|fair|precise)\b|honestly,|the honest \w+|(?:not|n['’]t) pretend\b|worth (?:saying|stating|naming|knowing|pausing)\b|(?:must|should|has to) be (?:said|stated|admitted) that|the (?:real|hard|harder|hardest|deeper|genuine|interesting) (?:question|point|problem|answer|issue|cost|risk|reason|difference|distinction)\b)"))
+(rule announced-claim
+  :message "this vouches for a claim or grades it; cut the remark and state the claim"
+  (announced) @s)
+```
+
+### Matches
+
+```md
+To be clear, the job may run twice.
+```
+
+### Passes
+
+```md
+The job may run twice.
+```
+
 ## packed-item
 
 A list item that holds a whole paragraph. A list helps readers compare short,
@@ -139,7 +294,7 @@ of the pairs.
 
 ```sq
 (rule long-sentence
-  :message "a sentence of {@s.prosewords} words; at most {$max}: split it"
+  :message "a sentence of {@s.prosewords} words; at most {$max}: split it where the second statement starts"
   (sentence :prosewords (> $max) :text (not #"^\*\*[^*\n]+\*\*[^\n]*\n\*\*")) @s)
 ```
 
@@ -163,7 +318,7 @@ of the pairs, and raters find it less coherent in answers of language models.
 
 ```sq
 (rule long-paragraph
-  :message "a paragraph of {@p.prosewords} words; at most {$max}: give each point its own"
+  :message "a paragraph of {@p.prosewords} words; at most {$max}: start a new one where the topic changes"
   (paragraph :prosewords (> $max)) @p)
 ```
 

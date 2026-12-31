@@ -51,10 +51,10 @@ ai.md:1:1: warning [ai-wording] the wording scores 54.2, above 40, and reads lik
 $ printf '' > satz.toml && satz lint ai.md --enable ai-wording
 ```
 
-`slop` reports such a file only when it also holds passages to edit, and `std/clarity` names them. The same wording without them passes.
+`slop` reports such a file only when it also holds marked passages, and `std/clarity` names the places. The same wording without them passes.
 
 ```scrut
-$ printf '\nIt needs little (one person): the rest waits; the crew agrees; nobody objects.\n' | cat ai.md - > packed.md && printf '[lint.config.slop]\nmin-words = 10\n' > satz.toml && satz lint ai.md packed.md --enable slop,std/clarity --disable duplicate-content
-packed.md:1:1: warning [slop] reads like AI text (wording 57.9, above 40) and has 31.2 passages to edit per 1,000 words; std/clarity names them
-packed.md:5:1: warning [packed-sentence] semicolons, colons, dashes and brackets hold this sentence together; make it several sentences or a list
+$ printf '\nIt needs one person this week: the rest of the crew can wait until spring.\n' | cat ai.md - > marked.md && printf '[lint.config.slop]\nmin-words = 10\n[lint.config.joined-colon]\nmin-words = 10\n' > satz.toml && satz lint ai.md marked.md --enable slop,std/clarity --disable duplicate-content
+marked.md:1:1: warning [slop] reads like AI text (wording 51.9, above 40) and has 29.4 marked passages per 1,000 words, above 10 (colons 29.4, dashes 0.0, negations 0.0, denials 0.0, announcements 0.0, insertions 0.0, long sentences 0.0, long paragraphs 0.0); std/clarity names the places
+marked.md:5:1: warning [joined-colon] a colon joins two statements, 29.4 times per 1,000 words in this file; end the sentence there, or write how the two connect
 ```

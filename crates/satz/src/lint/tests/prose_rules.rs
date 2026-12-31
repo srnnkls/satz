@@ -221,22 +221,73 @@ fn wording_adds_the_weight_of_each_word_a_file_holds_once() {
 #[test]
 fn slop_needs_the_wording_and_the_marks() {
     let table = Table::Map(vec![("gizmo".to_owned(), "45".to_owned())]);
-    let pinned = [("min-words", 0.0), ("max", 40.0), ("marks", 100.0)];
+    let pinned = [("min-words", 0.0), ("max", 40.0), ("marks", 50.0)];
     let plan = only("slop", &pinned, &[("weights", table)]);
-    let found = findings(&plan, "Our gizmo spins; it hums; it stops.\n");
+    let found = findings(
+        &plan,
+        "Our gizmo spins on its axis: the wheel hums and then it stops.\n",
+    );
     let messages: Vec<&str> = found.iter().map(Diagnostic::message).collect();
     assert_eq!(
         messages,
         [
-            "reads like AI text (wording 45.0, above 40) and has 142.9 passages to edit per 1,000 words; std/clarity names them"
+            "reads like AI text (wording 45.0, above 40) and has 76.9 marked passages per 1,000 words, above 50 (colons 76.9, dashes 0.0, negations 0.0, denials 0.0, announcements 0.0, insertions 0.0, long sentences 0.0, long paragraphs 0.0); std/clarity names the places"
         ]
     );
     for passes in [
         "Our gizmo spins, hums and stops.\n",
-        "Our wheel spins; it hums; it stops.\n",
-        "Our gizmo spins; it hums; it stops. The rest of the old shed is quiet.\n",
+        "Our wheel spins on its axis: the wheel hums and then it stops.\n",
+        "Our gizmo spins on its axis: the wheel hums and then it stops. The rest of the old shed is quiet.\n",
     ] {
         assert!(findings(&plan, passes).is_empty(), "{passes}");
+    }
+}
+
+#[test]
+fn habits_are_reported_at_every_place_above_the_limit() {
+    let text = "The worker retries every job: the queue keeps it until it ends. It is calm.\n\n\
+                The cache holds one entry: the writer drops the oldest one first.\n";
+    let place = |max| {
+        let plan = only("joined-colon", &[("min-words", 0.0), ("max", max)], &[]);
+        findings(&plan, text)
+            .iter()
+            .filter_map(|found| found.origin().line())
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(place(10.0), [1, 3]);
+    assert_eq!(place(100.0), [0; 0]);
+}
+
+#[test]
+fn labels_and_lists_are_no_joined_statements() {
+    let limits = [("min-words", 0.0), ("max", 0.0)];
+    for (rule, text) in [
+        (
+            "joined-colon",
+            "- **Caller timeout** (5 s): each call ends after this long.\n",
+        ),
+        (
+            "joined-colon",
+            "The command takes the following values: on, off or auto when unset.\n",
+        ),
+        (
+            "joined-colon",
+            "It reads four kinds of file: notes, plans, drafts and reports of the week.\n",
+        ),
+        (
+            "joined-dash",
+            "- **Caller timeout** (5 s) — each call ends after this long.\n",
+        ),
+        ("joined-dash", "Install — the short way.\n"),
+        (
+            "denied-alternative",
+            "It is a default, not only for files.\n",
+        ),
+    ] {
+        assert!(
+            findings(&only(rule, &limits, &[]), text).is_empty(),
+            "{text}"
+        );
     }
 }
 

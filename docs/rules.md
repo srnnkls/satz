@@ -22,9 +22,9 @@ satz embeds four lint modules whose rules run by default under
 | `std/prose`, off by default | see [Prose](#prose) | `min-words` (300), a threshold per density rule |
 | `std/prose-semantic`, off by default | `exemplar-echo`, `recap-echo` | `threshold` per rule, `exemplars` table |
 | `std/cohesion`, off by default | see [Cohesion](#cohesion) | `min-words` (300), a threshold per rule |
-| `std/clarity`, off by default | see [Clarity](#clarity); defines `packed`, `interrupted`, `packed-items`, `packed-cells`, `tailed`, `additive`, `bare`, `unnamed`, `hedged`, `eased` | a `max` for each rule on length, `wordy` and `praise` tables |
+| `std/clarity`, off by default | see [Clarity](#clarity); defines `packed`, `interrupted`, `packed-items`, `packed-cells`, `tailed`, `additive`, `bare`, `unnamed`, `hedged`, `eased`, `coloned`, `dashed`, `negated`, `denied`, `announced` | `min-words` (300), a `max` for each rule on length or on a rate, `wordy` and `praise` tables |
 | `std/typeset`, off by default | see [Typeset](#typeset) | `caps-words` table |
-| `std/ai-text`, off by default | `ai-wording`, `slop` | `min-words` (100), `max` (40), `marks` (2, `slop` only), `weights` table |
+| `std/ai-text`, off by default | `ai-wording`, `slop` | `min-words` (100; 300 for `slop`), `max` (40), `marks` (10, `slop` only), `weights` table |
 
 Every std rule reports a warning. None edits files. The modules live in the crate's `std/`
 directory as ordinary [modules](lint.md#modules), each rule with its Matches
@@ -271,10 +271,15 @@ repository. The rules were written on other documents.
 |---|---|---|---|---|
 | `packed-sentence` | four semicolons, colons, dashes or brackets in a sentence, or two semicolons | make it several sentences or a list | 5.1% | 46% |
 | `interrupted-sentence` | 80 characters or more inserted into a sentence between dashes or brackets | finish the sentence first | 3.3% | 22% |
+| `joined-colon` | a colon between two statements, in a file with more than 4.5 per 1,000 words | end the sentence there, or write how the two connect | 4.2% | 29% |
+| `joined-dash` | a dash between two statements, above 2 per 1,000 words | end the sentence there, or cut what follows | 1.4% | 42% |
+| `stacked-negation` | two negations in one sentence, above 3.5 per 1,000 words | say what does happen, or split them | 1.4% | 23% |
+| `denied-alternative` | ", not Y", above 1.5 per 1,000 words | keep what holds and drop the rest, unless a reader would expect it | 2.8% | 37% |
+| `announced-claim` | "the honest answer", "to be clear", "worth stating" | cut the remark and state the claim | 0 | 5.5% |
 | `packed-item` | a paragraph of more than 80 words in a list item | split it, or explain below the list | 5.1% | 13% |
 | `packed-cell` | more than 40 words in a table cell | one fact per row | 0.5% | 11% |
-| `long-sentence` | more than 50 words | split it | 15% | 28% |
-| `long-paragraph` | more than 150 words | give each point its own | 3.3% | 6.6% |
+| `long-sentence` | more than 40 words | split it where the second statement starts | 30% | 53% |
+| `long-paragraph` | more than 150 words | start a new one where the topic changes | 3.3% | 6.6% |
 | `comma-tail` | a comment on the sentence at its end: ", a testament to" | cut it, or state the fact | 1.4% | 0 |
 | `additive-opener` | "Additionally", "Furthermore" | cut it, or name the connection | 6.1% | 0 |
 | `bare-comparison` | "significantly faster" in a sentence without a digit | give the measurement | 1.4% | 1.5% |
@@ -286,10 +291,22 @@ repository. The rules were written on other documents.
 | `link-text` | "here", "read more" as link text | name the target | 9.8% | 0 |
 | `chat-residue` | "Here's the updated README" | delete it | 0 | 0 |
 
-The first six rules find passages a reader has to unpack, which is how current
-models write badly. The other ten find empty words. Models rarely write "in
+The first eleven rules find passages a reader has to unpack, which is how
+current models write badly. The other ten find empty words. Models rarely write "in
 order to" today and people do, so a list of plain-language phrases alone would
 pass most AI text.
+
+Four of the rules watch for a habit: `joined-colon`, `joined-dash`,
+`stacked-negation` and `denied-alternative`. Each keeps quiet until a file of at
+least `min-words` (300) words uses the pattern more often than 95 of 100 human
+documents, and then reports every place. Set `max` to 0 to see each use.
+
+These four, `announced-claim` and `long-sentence` mark what readers object to. In
+[SlopBench](https://arxiv.org/abs/2612.40127), readers of essays by Opus 4.8
+quoted the sentences they disliked. On tasks held back for the test, the
+patterns occur 1.4 to 3.3 times as often in quoted sentences as in the other
+sentences of the preferred essays. For sentences with two or more marks the
+factor is 2.5. For `interrupted-sentence` there was no difference.
 
 Three of the rules agree with how readers voted. Of two Stack Exchange answers to
 one question at similar length, the one with a paragraph over 150 words gets
@@ -422,35 +439,45 @@ perhaps = -4.7
 
 `ai-wording` says that a file reads like AI text and leaves open whether that
 is a problem. `slop` reports a file only if it also needs editing: its score is
-above `max` (40), and it holds at least `marks` (2) marks per 1,000 prose
-words. The marks are the patterns of [`std/clarity`](#clarity) from
-`packed-sentence` to `packed-cell` and from `comma-tail` to `stacked-hedge`.
-Enable it on its own, with std/clarity to name the places:
+above `max` (40), and it holds at least `marks` (10) marked passages per 1,000
+prose words. Enable it with std/clarity, which names the places and the edits:
 
 ```toml
 [lint]
 enable = ["slop", "std/clarity"]
 ```
 
-The score and the marks are close to independent, so together they sort files:
+Eight patterns count as marks, and the message gives the rate of each: joined
+colons and dashes, stacked negations, denied alternatives, announced claims, long
+insertions, sentences over 40 words and paragraphs over 150. Every mark counts
+one. Weights fitted to readers' choices did no better, and a plain count can be
+checked by hand.
 
-| | Few marks | Many marks |
-|---|---|---|
-| Score up to 40 | nothing to do | hard to read, whoever wrote it: std/clarity reports the places |
-| Score above 40 | reads like AI text and reads well enough: leave it, or check the facts | `slop`: edit this file first |
+| Which of two texts do people prefer? | Fewer marks | Lower wording score | Shorter |
+|---|---|---|---|
+| 107 pairs of essays by Opus 4.8, held back for the test | 92% | 95% | 93% |
+| 47 of these pairs with a similar length | 87% | 91% | 86% |
+| 2,599 pairs of essays by 87 models, similar length | 63% | 53% | |
 
-On repository documents that neither rule was fitted on, `slop` reports 32% of
-457 credited to Claude Opus 5 or Fable 5 and later, 24% of 225 credited to Opus
-4.5 to 4.8 and none of 317 from 2022 or earlier. `ai-wording` reports 97%, 93%
-and none of the same files.
+The first two rows come from [SlopBench](https://arxiv.org/abs/2612.40127), five
+readers per pair, and the third from the blind votes behind the
+[Slop Index](https://huggingface.co/datasets/hgaddipati/slop-index). The marks
+were chosen on the third row and on the other half of the first, so only the
+first two rows are a test. Length and wording do as well there, and neither
+tells a writer what to change.
 
-Revise the whole document for its reader first, and lint afterwards. In a small
-test with ten documents, two blind readers always preferred a full revision to
-one that only worked through the findings, and both to the original. Run after
-a full revision, std/clarity still found overloaded sentences worth splitting. It
-does not see text in the wrong order, an undefined term or a missing step.
+The limit of 10 is what 95 of 100 human documents stay below. On repository
+documents that did not train the wording score, `slop` reports 51% of 457
+credited to Claude Opus 5 or Fable 5 and later, 56% of 225 credited to Opus 4.5
+to 4.8 and none of 317 from 2022 or earlier.
 
-Edit what the marks point at and leave the score alone. It hardly moves when a
-text gets better, and a model told to lower it swaps words without helping the
-reader. After an edit, check that every number, name and condition is still
-there and that no other rule reports more than before.
+Edit the reported passages and leave the rest of the text alone. SlopBench had
+the same model rewrite its essays: readers chose the rewrite over the draft in
+27% of the readings, and language models as judges chose it in 94 to 100%. So let
+a person compare the versions. No finding has to be closed: when the edit needs a
+fact nobody has, or the reader does expect the alternative that a sentence
+denies, leave it.
+
+Leave the score alone as well. A model told to lower it swaps words without
+helping the reader. After an edit, check that every number, name and condition is
+still there and that none is new. No other rule should report more than before.
