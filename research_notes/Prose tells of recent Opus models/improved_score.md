@@ -92,7 +92,7 @@ Uncredited documents in the sealed half follow the same course as before: 8% abo
 
 ## In satz
 
-The rule needed one addition to the engine: `sum`, `min`, `max`, `cv` and `median` now read the `:value` of data rows, each row once. satz and the model give the same score on all 2,469 sealed files of 100 or more words. On a sample of 100 documents the rule takes about 40 ms per file, about a fifth more than the first one.
+The rule needed one addition to the engine: `sum`, `min`, `max`, `cv` and `median` now read the `:value` of data rows, each row once. satz and the model give the same score on all 2,469 sealed files of 100 or more words. On 150 of the sealed documents the rule takes about 65 ms per file, twice the 32 ms of the first one. The time grows with the length of the list.
 
 Two forms work without the engine change. A `(not …)` clause that keeps a word's first sentence exceeds the combination limit on many files. One capture per weight, in an alternation, allows only whole-number weights, and a custom weight outside its range would be ignored without a message.
 
