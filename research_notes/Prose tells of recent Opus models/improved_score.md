@@ -86,13 +86,32 @@ The repository documents could have taught the score form or age. Three checks o
 | Projects with a ban | 24 | 2 | 1 |
 | Random projects without one, same dates | 71 | 41 | 27 |
 
-Counted by text, the new rule reports 7 of 55 in the ban projects and the first one 4. Of the seven, two are the same outside document whose own policy allows AI, three are generated changelogs at 22 to 26, one is a patchwork at 24, and one is an upgrade guide at 95 that the first rule gave 0. We found no sign of AI use in that project's commits, so the guide may be a clear false alarm.
+Counted by text, the new rule reports 7 of 55 in the ban projects and the first one 4. Of the seven, two are the same outside document whose own policy allows AI, three are generated changelogs at 22 to 26, one is a patchwork at 24, and one is an upgrade guide at 95 that the first rule gave 0.
+
+The upgrade guide looks like AI text despite the ban. An earlier version of this note called it a possible false alarm, because the project's commits showed no sign of AI use. That search had covered only commits that change Markdown files. The full history shows more:
+
+| The guide's author | Before December 2026 | December 2026 |
+|---|---|---|
+| Commits | 916 in six years | 81 |
+| Their messages, median score of 500-word samples | -7 to 5, by period | 67 |
+| Messages of 100 words or more | 23 | 32 |
+| Their own documentation, median score of 500-word samples | -45 to -22, by period | 46 |
+| Commit titles with a list of three | 2 | 25 |
+| Commit titles such as `perf(name): …` | 1 | 36 |
+
+- One of this author's commits, made four months after the ban, says it adds "vibe-coded" readmes.
+- Another contributor's commit from December 2026 credits Claude as co-author.
+- The titles, the length of the messages and the number of commits don't enter the score, and they change in the same month.
+
+None of this proves who wrote the guide, and no commit that changes it names a tool. We traced 811 of its 1,629 flagged words to a commit, all by this author; the rest has since changed or stands in other files. The author's older messages are mostly short bullets, so the documentation is the fairer comparison.
 
 Uncredited documents in the sealed half follow the same course as before: 8% above 20 in the first half of 2025, 25% in the second, 75% in the first half of 2026 and 94% in the second.
 
 ## In satz
 
-The rule needed one addition to the engine: `sum`, `min`, `max`, `cv` and `median` now read the `:value` of data rows, each row once. satz and the model give the same score on all 2,469 sealed files of 100 or more words. On 150 of the sealed documents the rule takes about 65 ms per file, twice the 32 ms of the first one. The time grows with the length of the list.
+The rule needed one addition to the engine: `sum`, `min`, `max`, `cv` and `median` now read the `:value` of data rows, each row once. satz and the model give the same score on all 2,469 sealed files of 100 or more words.
+
+At first the rule was slow, because the engine tried each of the 1,000 rows against every sentence. It now looks each row's words up in an index of the sentences, and it matches the data rows once for all files. On 150 of the sealed documents the rule takes 6 ms per file, parsing included. On the old engine it took 92 ms, and the first rule 41 ms, timed in the same run. Both engines give the same findings and scores for `std/prose`, `std/cohesion`, `std/typeset` and `std/ai-text` on 600 documents.
 
 Two forms work without the engine change. A `(not …)` clause that keeps a word's first sentence exceeds the combination limit on many files. One capture per weight, in an alternation, allows only whole-number weights, and a custom weight outside its range would be ignored without a message.
 
