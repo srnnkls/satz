@@ -1,0 +1,73 @@
+name,kind,sources,mentions,first_year,last_year,git_url,docs_path,format,reasons
+Stripe API documentation,API reference + integration guides,10,18,2012,2022,,(no public source),HTML (proprietary; Markdoc since 2022),copy-paste examples in 6-8 languages; examples pre-filled with the reader's own API keys; well written and structured; sweet spot between code and explanation; gold standard
+Django documentation,framework tutorial + topic guides + reference,9,13,2009,2022,https://github.com/django/django,docs,reStructuredText (Sphinx),no missing parts; examples on every topic; notes what changed in each version + version switcher; interlinked; layered tutorial to reference; most complete
+SQLite documentation,database reference + design notes,6,9,2018,2022,https://www.sqlite.org/docsrc (Fossil; not checked),pages,HTML templates + Tcl,syntax railroad diagrams; thorough; insight into the engine; better than blog posts or StackOverflow; file-format page clear; best in the business
+FreeBSD Handbook,OS handbook,6,8,2012,2022,https://github.com/freebsd/freebsd-doc,documentation/content/en/books/handbook (before 2021: en_US.ISO8859-1/books/handbook),AsciiDoc (DocBook XML before 2021),comprehensive yet not too dense; structured like a proper handbook; no Linux distro has one like it; clean and direct; (criticized: dense for beginners)
+Laravel documentation,framework guide,6,8,2014,2022,https://github.com/laravel/docs,*.md,Markdown,easy to read and well organized; almost perfect mix of examples and reference; rarely needed follow-up questions; enough to build a full app
+PostgreSQL manual,database manual (tutorial + reference),5,9,2016,2022,https://github.com/postgres/postgres,doc/src/sgml,DocBook XML (.sgml),"comprehensive, well written, easy to navigate; almost every explanation has clear examples; human feel; learn SQL from the manual; (criticized: dry, weak intro, search)"
+MDN Web Docs,web platform reference + guides,5,7,2018,2022,https://github.com/mdn/content,files/en-us,Markdown (converted from HTML in 2021-22),exhaustive; gold standard API reference; practical for application developers; says what browsers actually do
+PHP manual,language reference,4,6,2017,2022,https://github.com/php/doc-en,"language, reference",DocBook XML,one page per function with arguments and examples; user notes give real-life examples and gotchas; (criticized: notes often wrong)
+DigitalOcean community tutorials and API docs,tutorials + API reference,4,6,2016,2020,,(no public source),HTML (proprietary; CC BY-NC-SA text),"examples abundant; updated, well written, very complete; authors used what they taught in production"
+The C Programming Language (K&R),book,4,5,2016,2022,,(no public source),print book,clear and concise; no language manual matches it; arguably best programming book; (criticized as dated by 2022)
+OpenBSD manual pages,man pages,3,5,2009,2022,https://github.com/openbsd/src,share/man + per-program *.[1-9],mdoc(7),"best-written man pages in Unix; EXAMPLES sections; clean, short, consistent; second to none"
+Python documentation (tutorial + library reference),language tutorial + reference,3,5,2011,2022,https://github.com/python/cpython,Doc,reStructuredText (Sphinx),"miles ahead of PHP or C++; tutorial concise yet covers nearly everything; explains how and why; (criticized: dense, verbose)"
+The Rust Programming Language (the Book),language book / tutorial,3,5,2014,2020,https://github.com/rust-lang/book,src,Markdown (mdBook),"conversational, accessible; among the best introductory language books; I learned from it when I never learn from books"
+Qt documentation,C++ framework reference + examples,3,4,2012,2022,https://github.com/qt/qtbase,src/*/doc + qdoc comments in *.cpp (also qt/qtdoc),QDoc,"very comprehensive with tutorials, guides and great examples; best SDK docs (with MSDN)"
+Elixir documentation,language + stdlib reference,3,4,2017,2022,https://github.com/elixir-lang/elixir,lib/elixir/pages + @moduledoc/@doc in lib/**/*.ex,Markdown in source,documentation as first-class citizen; doctests keep examples running; interlinked; consistent HexDocs
+Arch Wiki,community wiki,3,4,2021,2022,,(no public source) MediaWiki,MediaWiki,"useful on any distro; accurate; config reference for upstream packages; (criticized: shallow, desktop-centric)"
+ZeroMQ Guide,library guide / book,3,3,2016,2022,https://github.com/booksbyus/zguide,chapter*.txt,plain text (gitdown),teaches distributed systems in general; docs almost worth using the library for; problem-first
+Beej's Guide to Network Programming,tutorial / guide,2,7,2012,2021,https://github.com/beejjorgensen/bgnet,src,Markdown (pandoc),"plain language a teenager could follow; clear and concise enough to enjoy; funny; used as a course text; (criticized: anecdotes, dated I/O model)"
+Crafting Interpreters,book (web),2,5,2019,2022,https://github.com/munificent/craftinginterpreters,book,Markdown (custom build),conversational and approachable; small meaningful code chunks; always something working; (criticized: not advanced)
+Twilio API documentation,API reference + tutorials,2,4,2018,2019,,(no public source),HTML (proprietary),"close second to Stripe; most comprehensive docs, covers edge cases, comes before StackOverflow; (criticized: SDK references)"
+Lua reference manual,language reference (single page),2,3,2018,2022,https://github.com/lua/lua,manual/manual.of,custom macro text -> HTML,complete syntax and semantics on a single page; no extras
+Vue.js guide,framework guide,2,3,2020,2022,https://github.com/vuejs/v2.vuejs.org,src/v2 (v3 docs: vuejs/docs src),Markdown,read it and build an app over a weekend; clear for newcomers
+FreeBSD and NetBSD manual pages,man pages,2,3,2020,2022,https://github.com/freebsd/freebsd-src,share/man + per-program *.[1-9] (NetBSD: github.com/NetBSD/src),mdoc(7),"thorough, accurate, maintained; more informative than Linux equivalents; wrote a driver from man pages alone"
+Mathematica / Wolfram Language reference,language reference,2,2,2014,2016,,(no public source),proprietary notebooks,thorough; every example can be evaluated in place; best docs for a programming language
+Gentoo Handbook,OS handbook,2,2,2018,2022,,(no public source) MediaWiki,MediaWiki,comprehensive yet clear; (criticized: fallen behind)
+scikit-learn documentation,library user guide + examples,2,2,2018,2020,https://github.com/scikit-learn/scikit-learn,doc,reStructuredText (Sphinx),many examples plus the theory behind each algorithm; good layout for newcomers
+Code: The Hidden Language (Petzold),book,2,2,2016,2022,,(no public source),print book,each step explained with no logical leaps
+Pro Git,book,2,2,2014,2022,https://github.com/progit/progit2,book,AsciiDoc,covers high level use and internals; internals chapter a gem; (criticized: intense for beginners)
+Ruby on Rails Guides,framework guides,2,2,2012,2021,https://github.com/rails/rails,guides/source,Markdown,best developer docs in the industry (guides + API site)
+"Go spec, Effective Go and go.dev docs",language spec + guide,2,2,2020,2022,https://github.com/golang/go,doc/go_spec.html; doc/effective_go.html (in golang/website _content/doc since 2021),HTML,actually readable spec; very short and readable
+Structure and Interpretation of Computer Programs (SICP),book,1,2,2015,2016,https://github.com/sarabander/sicp,html (Texinfo source sicp-pocket.texi),HTML / Texinfo,"one of the great CS books; form, flow and structure stand out"
+Java SE API docs (Javadoc),API reference,1,2,2018,2022,https://github.com/openjdk/jdk,src/java.base/share/classes (doc comments),Javadoc HTML comments,"covers side effects, runtime and memory; (criticized: signature-only, no examples)"
+Redis command reference,command reference,1,2,2012,2012,https://github.com/redis/redis-doc,commands,Markdown,try commands on the page; good design and usability; pretty close to perfect
+Elm guide,language guide,1,2,2016,2019,https://github.com/evancz/guide.elm-lang.org,book,Markdown (GitBook),"guide called excellent; (criticized: sparse docs, few tutorials)"
+jq manual,tool manual,1,2,2020,2021,https://github.com/jqlang/jq,docs/content/manual (manual.yml),YAML + Markdown,"comprehensive with straightforward examples; (criticized: hard as a reference, no tutorial)"
+Angular documentation,framework docs,1,2,2016,2020,https://github.com/angular/angular (not checked),aio/content,Markdown,"praised as superb and as communicating how things work; (criticized: concept-first, missing examples)"
+Win32 API / MSDN Library (1990s-2000s),API reference,1,1,2022,2022,https://github.com/MicrosoftDocs/win32,"desktop-src (2018 Markdown conversion, not the praised-era text)",Markdown,"comprehensive, detailed, consistent, systematically presented; declined after VS6 era"
+Inside Macintosh,platform manual,1,1,2022,2022,,(no public source),print / PDF scans,explains how the pieces fit together
+cppreference.com,language reference wiki,1,1,2022,2022,,(no public source) MediaWiki (offline archive),MediaWiki,examples on almost every entry; cross-referenced; editable wiki
+The TeXbook (Knuth),book / manual,1,1,2022,2022,,(no public source); texbook.tex on CTAN,plain TeX,readable classic
+TCP/IP Illustrated (Stevens),book,1,1,2022,2022,,(no public source),print book,very clearly written
+Tandem and DEC VMS manuals,vendor manuals,1,1,2018,2018,,(no public source),print,some of the best technical writing of past decades
+Linux kernel Documentation/,in-tree design docs,1,1,2022,2022,https://github.com/torvalds/linux,Documentation,reStructuredText (Sphinx),in-depth design documents in-tree
+Flask documentation,framework docs,1,1,2022,2022,https://github.com/pallets/flask,docs,reStructuredText (Sphinx),named among favourite developer docs
+git reference documentation,man pages,1,1,2016,2016,https://github.com/git/git,Documentation,AsciiDoc,official git docs recommended
+Auth0 documentation,API docs,1,1,2018,2018,https://github.com/auth0/docs,articles,Markdown,inline sample code with the logged-in reader's credentials
+node-postgres documentation,library docs,1,1,2018,2018,https://github.com/brianc/node-postgres (not checked),docs,Markdown/MDX,examples right off the bat; easy to dive deeper
+Emacs manuals (Texinfo),manual,1,1,2022,2022,https://github.com/emacs-mirror/emacs,"doc/emacs, doc/lispref, doc/lispintro",Texinfo,built-in help: look up any function or key binding
+GitLab documentation,product docs,1,1,2022,2022,https://gitlab.com/gitlab-org/gitlab (not checked),doc,Markdown,covers product and how to run a software business
+Svelte tutorial and docs,framework tutorial + REPL,1,1,2022,2022,https://github.com/sveltejs/svelte,site/content (tutorial moved to sveltejs/sites in 2022),Markdown,"tutorial, docs and REPL teach basics and depth"
+Polars user guide,library guide,1,1,2022,2022,https://github.com/pola-rs/polars-book,user_guide,Markdown,detailed user guide makes it easy to start
+spaCy documentation,library docs,1,1,2022,2022,https://github.com/explosion/spaCy,website/docs,MDX,runnable code examples in the browser
+nginx documentation,config reference,1,1,2022,2022,,"(no public source) (nginx.org site source, hg; not checked)",XML,per-directive defaults and version notes; linkable directive anchors
+php.ini (commented config),config file documentation,1,1,2022,2022,https://github.com/php/php-src (not checked),php.ini-development,commented INI,every option documented in the file
+Go by Example,example-driven tutorial,1,1,2012,2012,https://github.com/mmcgrana/gobyexample,examples,Go source with comments,"clean, simple, extensive; makes you want to learn Go"
+SQLAlchemy documentation,library docs,1,1,2014,2014,https://github.com/sqlalchemy/sqlalchemy,doc/build,reStructuredText (Sphinx),one of the most comprehensive; excellent linking and layout
+Symfony documentation,framework docs,1,1,2012,2012,https://github.com/symfony/symfony-docs,.,reStructuredText,(listed without reason)
+Underscore.js documentation,library reference (single page),1,1,2012,2012,https://github.com/jashkenas/underscore,index.html,HTML,"simple, clean, single page"
+Learn You Some Erlang for Great Good,book (web),1,1,2012,2012,,(no public source),HTML,(listed without reason)
+Why's (Poignant) Guide to Ruby,book (web),1,1,2012,2012,,(no public source) (unofficial mirrors),HTML,(listed without reason)
+Linode guides and tutorials,tutorials,1,1,2012,2012,https://github.com/linode/docs,docs,Markdown (Hugo),(listed without reason)
+MongoDB manual,database manual,1,1,2014,2014,https://github.com/mongodb/docs,source,reStructuredText,"easy to navigate, clean, carefully designed"
+Moment.js documentation,library docs,1,1,2012,2012,https://github.com/moment/momentjs.com,docs,Markdown,"thorough, well designed, good top navigation"
+Bootstrap documentation,framework docs,1,1,2012,2012,https://github.com/twbs/bootstrap,site/content/docs (docs/ in early versions),Markdown (Hugo),documented the project using the project
+Riak Pipe README,README,1,1,2012,2012,https://github.com/basho/riak_pipe,README.md,Markdown,model README; simplicity cannot hide poor content
+Material UI documentation,component library docs,1,1,2021,2021,https://github.com/mui/material-ui (not checked),docs,Markdown/MDX,navigation; many demos and examples; detailed API reference
+Intel Software Developer's Manuals,CPU reference manual,1,1,2020,2020,,(no public source),PDF,defines the material precisely without fluff
+AWS Builders' Library,engineering articles,1,1,2022,2022,,(no public source),HTML,"clear, concise articles that dig into hard problems at scale"
+The Old New Thing (Raymond Chen),blog,1,1,2022,2022,,(no public source),HTML,named as good technical writing
+ripgrep GUIDE and man page,tool guide,1,1,2016,2016,https://github.com/BurntSushi/ripgrep,"GUIDE.md, doc/rg.1.txt.tpl",Markdown + AsciiDoc,"documented it thoroughly; states defaults (gitignore, hidden files) clearly"
+tidyverse documentation,library docs,1,1,2020,2020,https://github.com/tidyverse (several repos; not checked),"man/, vignettes/",Rd / R Markdown,named as clear and understandable
+Thinking Forth (Brodie),book,1,1,2012,2012,,"(no public source) (LaTeX source on SourceForge, not checked)",LaTeX,inspiring look at the ideas behind Forth

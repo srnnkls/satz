@@ -1,0 +1,1 @@
+django freebsd laravel postgres mdn php openbsd python rust-book elixir zguide bgnet crafting-interpreters vue sklearn progit rails go
