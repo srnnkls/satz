@@ -11,6 +11,9 @@ params:
   joined-dash: {max: 2}
   stacked-negation: {max: 3.5}
   denied-alternative: {max: 1.5}
+  joined-semicolon: {max: 5}
+  bracketed-remark: {max: 11.5}
+  absolute-word: {max: 4.5}
 data:
   # Phrases, and the slots they fill.
   remarks: ["to be {candid},", "to be {candid}:", "to be {candid} about", "honestly,", "the honest", "an honest", "the {grade} {matter}", "worth {telling}", "not pretend", "{negated} pretend", "without pretending", "{must} be {told} that", "I {concede}", "I {must} {concede}"]
@@ -22,6 +25,7 @@ data:
   must: [must, should, has to, have to, will, would]
   told: [said, stated, admitted, conceded, granted]
   concede: [admit, concede, grant, confess]
+  absolutes: [every, everything, never, nothing, exactly, exact, whole]
   openers: ["^additionally,", "^furthermore,", "^moreover,", "^in addition,", "^what's more,", "^on top of that,"]
   comparisons: ["{greatly} {greater}", "far {greater}", "way {greater}", "{improve} ... {greatly}"]
   greatly: [significantly, dramatically, substantially, greatly, vastly, considerably, noticeably, drastically, massively]
@@ -135,9 +139,8 @@ list, an example or a value does not count, nor does one after a bold label.
 (rule joined-colon
   :message "a colon joins two statements, {@r.1} times per 1,000 words in this file; end the sentence there, or write how the two connect"
   :at @s
-  (file :path ?p :prosewords (>= $min-words) (coloned) @all) @f
-  (file :path ?p (coloned) @s)
-  (group @s @f (rate @all @f @r (> $max))))
+  (file :prosewords (>= $min-words) (coloned) @s) @f
+  (group @s @f (rate [(coloned)] @f @r (> $max))))
 ```
 
 ### Matches
@@ -171,9 +174,8 @@ cases.
 (rule joined-dash
   :message "a dash joins two statements, {@r.1} times per 1,000 words in this file; end the sentence there, or cut what follows"
   :at @s
-  (file :path ?p :prosewords (>= $min-words) (dashed) @all) @f
-  (file :path ?p (dashed) @s)
-  (group @s @f (rate @all @f @r (> $max))))
+  (file :prosewords (>= $min-words) (dashed) @s) @f
+  (group @s @f (rate [(dashed)] @f @r (> $max))))
 ```
 
 ### Matches
@@ -202,9 +204,8 @@ undo both to learn what does happen.
 (rule stacked-negation
   :message "two negations in one sentence, {@r.1} times per 1,000 words in this file; say what does happen, or split them"
   :at @s
-  (file :path ?p :prosewords (>= $min-words) (negated) @all) @f
-  (file :path ?p (negated) @s)
-  (group @s @f (rate @all @f @r (> $max))))
+  (file :prosewords (>= $min-words) (negated) @s) @f
+  (group @s @f (rate [(negated)] @f @r (> $max))))
 ```
 
 ### Matches
@@ -229,9 +230,8 @@ would expect X. Elsewhere it argues with nobody.
 (rule denied-alternative
   :message "\", not …\" denies an alternative, {@r.1} times per 1,000 words in this file; keep what holds and drop the rest, unless a reader would expect it"
   :at @s
-  (file :path ?p :prosewords (>= $min-words) (denied) @all) @f
-  (file :path ?p (denied) @s)
-  (group @s @f (rate @all @f @r (> $max))))
+  (file :prosewords (>= $min-words) (denied) @s) @f
+  (group @s @f (rate [(denied)] @f @r (> $max))))
 ```
 
 ### Matches
@@ -271,6 +271,93 @@ To be clear, the job may run twice.
 
 ```md
 The job may run twice.
+```
+
+## joined-semicolon
+
+Clauses joined by a semicolon, in a file that does it more often than 95 of 100
+human documents. ASD-STE100, the controlled English of aircraft manuals, does
+without semicolons altogether. One is rarely a problem. As a habit they leave
+the reader to work out how the clauses relate.
+
+```sq
+(define (semicoloned) (sentence :prose #";"))
+(rule joined-semicolon
+  :message "a semicolon joins clauses, {@r.1} times per 1,000 words in this file; make two sentences, or write how the two connect"
+  :at @s
+  (file :prosewords (>= $min-words) (semicoloned) @s) @f
+  (group @s @f (rate [(semicoloned)] @f @r (> $max))))
+```
+
+### Matches
+
+```md min-words=0 max=0
+The queue keeps failed jobs for a week; the cleaner deletes them on Monday.
+```
+
+### Passes
+
+```md min-words=0 max=0
+The queue keeps failed jobs for a week. The cleaner deletes them on Monday.
+```
+
+```md min-words=0 max=80
+The queue keeps failed jobs for a week; the cleaner deletes them on Monday.
+```
+
+## bracketed-remark
+
+Remarks of three words or more in brackets, in a file with more of them than 95
+of 100 human documents. A bracket says that its content matters less. When
+every other sentence has one, readers cannot tell which they may skip.
+
+```sq
+(define (bracketed) (sentence :prose #"\([^()]*\p{L}[^()]*\s[^()]*\s[^()]*\)"))
+(rule bracketed-remark
+  :message "a remark in brackets, {@r.1} per 1,000 words in this file; cut it, or give it a sentence of its own"
+  :at @s
+  (file :prosewords (>= $min-words) (bracketed) @s) @f
+  (group @s @f (rate [(bracketed)] @f @r (> $max))))
+```
+
+### Matches
+
+```md min-words=0 max=0
+The importer skips drafts (they have no total yet) and logs their numbers.
+```
+
+### Passes
+
+```md min-words=0 max=0
+The importer skips drafts, which have no total yet, and logs their numbers. The limit (10 MB) is fixed.
+```
+
+## absolute-word
+
+"Every", "never", "nothing", "exactly" and their relatives, in a file that uses
+them more often than 95 of 100 human documents. Such a word is right where
+an exception would break something. Elsewhere it adds weight and no
+information. The words are in the `absolutes` table.
+
+```sq
+(define (absolute) (sentence :prose (phrase "absolutes")))
+(rule absolute-word
+  :message "{@r.1} sentences per 1,000 words here say every, never, nothing or exactly; keep the word only where an exception would matter"
+  :at @s
+  (file :prosewords (>= $min-words) (absolute) @s) @f
+  (group @s @f (rate [(absolute)] @f @r (> $max))))
+```
+
+### Matches
+
+```md min-words=0 max=0
+Every setting lives in exactly one file, and nothing else reads it.
+```
+
+### Passes
+
+```md min-words=0 max=0
+The settings live in one file, which only the server reads.
 ```
 
 ## packed-item

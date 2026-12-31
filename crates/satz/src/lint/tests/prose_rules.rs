@@ -291,6 +291,44 @@ fn habits_are_reported_at_every_place_above_the_limit() {
 }
 
 #[test]
+fn habits_are_reported_in_files_with_hundreds_of_them() {
+    let limits = [("min-words", 0.0), ("max", 1.0)];
+    let text = "The cache does not hold a key that nobody asked for (it has no room left): \
+        the writer drops every old entry when it fills up; the reader waits.\n\n"
+        .repeat(400);
+    for rule in [
+        "joined-semicolon",
+        "bracketed-remark",
+        "absolute-word",
+        "stacked-negation",
+    ] {
+        assert_eq!(
+            findings(&only(rule, &limits, &[]), &text).len(),
+            400,
+            "{rule}"
+        );
+    }
+}
+
+#[test]
+fn a_bare_section_opens_on_a_list_without_a_sentence() {
+    let limits = [("min-words", 0.0), ("max", 20.0)];
+    let plan = only("bare-section", &limits, &[]);
+    let text = "# Cache\n\n## Keys\n\n- one\n\n## See also\n\n- two\n\n## Steps\n\n1. Run it.\n2. Stop it.\n";
+    let found = findings(&plan, text);
+    let messages: Vec<&str> = found.iter().map(Diagnostic::message).collect();
+    assert_eq!(
+        messages,
+        [
+            "1 of 4 sections in this file open on a list, a table or code; write a sentence before it that says what it holds"
+        ]
+    );
+    assert_eq!(columns(&plan, text), [(3, 4)]);
+    let few = "# Cache\n\n## Keys\n\n- one\n\n## Limits\n\nTen.\n";
+    assert_eq!(columns(&plan, few), Vec::<(u32, u32)>::new());
+}
+
+#[test]
 fn labels_and_lists_are_no_joined_statements() {
     let limits = [("min-words", 0.0), ("max", 0.0)];
     for (rule, text) in [

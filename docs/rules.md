@@ -7,6 +7,8 @@ satz embeds four lint modules whose rules run by default under
 - [`std/cohesion`](#cohesion) on sentences that do not connect
 - [`std/clarity`](#clarity) on sentences a reader has to unpack and words that
   say nothing
+- [`std/document`](#document) on the layout of a page: lists without an
+  introduction, headings with a second part
 - [`std/typeset`](#typeset) on typesetting conventions
 - [`std/ai-text`](#ai-text), a learned score for wording that reads like AI text
 
@@ -23,7 +25,8 @@ turns rules off and `enable` turns opt-in ones on.
 | `std/prose`, off by default | see [Prose](#prose) | `min-words` (300), a threshold per density rule |
 | `std/prose-semantic`, off by default | `exemplar-echo`, `recap-echo` | `threshold` per rule, `exemplars` table |
 | `std/cohesion`, off by default | see [Cohesion](#cohesion) | `min-words` (300), a threshold per rule |
-| `std/clarity`, off by default | see [Clarity](#clarity); defines `packed`, `interrupted`, `packed-items`, `packed-cells`, `tailed`, `additive`, `bare`, `unnamed`, `hedged`, `eased`, `coloned`, `dashed`, `negated`, `denied`, `announced` | `min-words` (300), a `max` for each rule on length or on a rate, `wordy` and `praise` tables, [phrase tables](#phrase-tables) |
+| `std/clarity`, off by default | see [Clarity](#clarity); defines `packed`, `interrupted`, `packed-items`, `packed-cells`, `tailed`, `additive`, `bare`, `unnamed`, `hedged`, `eased`, `coloned`, `dashed`, `negated`, `denied`, `announced`, `semicoloned`, `bracketed`, `absolute` | `min-words` (300), a `max` for each rule on length or on a rate, `wordy` and `praise` tables, [phrase tables](#phrase-tables) |
+| `std/document`, off by default | see [Document](#document) | `min-words` (300), `max` for `bare-section` and `split-heading`, `plain` table |
 | `std/typeset`, off by default | see [Typeset](#typeset) | `caps-words` table |
 | `std/ai-text`, off by default | `ai-wording`, `slop` | `min-words` (100; 300 for `slop`), `max` (40), `marks` (10, `slop` only), `weights` table |
 
@@ -274,6 +277,9 @@ repository. The rules were written on other documents.
 | `interrupted-sentence` | 80 characters or more inserted into a sentence between dashes or brackets | finish the sentence first | 3.3% | 22% |
 | `joined-colon` | a colon between two statements, in a file with more than 4.5 per 1,000 words | end the sentence there, or write how the two connect | 4.2% | 29% |
 | `joined-dash` | a dash between two statements, above 2 per 1,000 words | end the sentence there, or cut what follows | 1.4% | 42% |
+| `joined-semicolon` | a semicolon, above 5 per 1,000 words | make two sentences, or write how the two connect | 1.9% | 56% |
+| `bracketed-remark` | a remark of three words or more in brackets, above 11.5 per 1,000 words | cut it, or give it a sentence of its own | 5.1% | 31% |
+| `absolute-word` | a word of the `absolutes` table: "every", "never", "nothing", "exactly", above 4.5 per 1,000 words | keep it only where an exception would matter | 6.1% | 74% |
 | `stacked-negation` | two negations in one sentence, above 3.5 per 1,000 words | say what does happen, or split them | 1.4% | 23% |
 | `denied-alternative` | ", not Y", above 1.5 per 1,000 words | keep what holds and drop the rest, unless a reader would expect it | 2.8% | 37% |
 | `announced-claim` | a phrase of the `remarks` table: "the honest answer", "to be clear", "worth stating" | cut the remark and state the claim | 0 | 6.9% |
@@ -292,22 +298,24 @@ repository. The rules were written on other documents.
 | `link-text` | "here", "read more" as link text | name the target | 9.8% | 0 |
 | `chat-residue` | "Here's the updated README" | delete it | 0 | 0 |
 
-The first eleven rules find passages a reader has to unpack, which is how
+The first fourteen rules find passages a reader has to unpack, which is how
 current models write badly. The other ten find empty words. Models rarely write "in
 order to" today and people do, so a list of plain-language phrases alone would
 pass most AI text.
 
-Four of the rules watch for a habit: `joined-colon`, `joined-dash`,
-`stacked-negation` and `denied-alternative`. Each keeps quiet until a file of at
+Seven of the rules watch for a habit: `joined-colon`, `joined-dash`,
+`joined-semicolon`, `bracketed-remark`, `absolute-word`, `stacked-negation` and
+`denied-alternative`. Each keeps quiet until a file of at
 least `min-words` (300) words uses the pattern more often than 95 of 100 human
 documents, and then reports every place. Set `max` to 0 to see each use.
 
-These four, `announced-claim` and `long-sentence` mark what readers object to. In
+Six of these, `announced-claim` and `long-sentence` mark what readers object to. In
 [SlopBench](https://arxiv.org/abs/2612.40127), readers of essays by Opus 4.8
 quoted the sentences they disliked. On tasks held back for the test, the
 patterns occur 1.4 to 2.7 times as often in quoted sentences as in the other
 sentences of the preferred essays. For sentences with two or more marks the
-factor is 2.4. For `interrupted-sentence` there was no difference. The phrases of
+factor is 2.4. For `interrupted-sentence` there was no difference, and the essays have no
+remarks in brackets. The phrases of
 `announced-claim` were generalized after a first look at these tasks, where a
 fixed list had 3.3; they now have 2.7.
 
@@ -315,7 +323,8 @@ Three of the rules agree with how readers voted. Of two Stack Exchange answers t
 one question at similar length, the one with a paragraph over 150 words gets
 fewer votes in 62% of the pairs, the one with a praise word in 55% and the one
 with a sentence over 50 words in 54%. The other rules show no reliable link to votes, or occur too seldom to
-tell. They rest on style guides, on what expert editors cut and on reading
+tell. People who answer there use semicolons and absolute words without losing
+votes. Single uses are fine, and the two rules are about the habit. They rest on style guides, on what expert editors cut and on reading
 their findings, so treat them as questions about a passage.
 
 Papers and encyclopedia articles run into the limits on length often; raise or
@@ -325,7 +334,7 @@ it can supply, so leave the finding open when nobody does.
 
 ### Phrase tables
 
-Six rules read their phrases from tables, and an entry can hold
+Seven rules read their phrases from tables, and an entry can hold
 [slots](query.md#phrases):
 
 | Rule | Table | Slots | An entry |
@@ -335,6 +344,7 @@ Six rules read their phrases from tables, and an entry can hold
 | `bare-comparison` | `comparisons` | `greatly`, `greater`, `improve` | `{improve} ... {greatly}` |
 | `stacked-hedge` | `hedges` | `may`, `possibly`, `usually` | `{may} {possibly}` |
 | `ease-word` | `ease` | `able`, `easily`, `simply`, `step` | `you {able} {easily}` |
+| `absolute-word` | `absolutes` | | `every` |
 | `unnamed-source` | `unnamed` | `lead`, `some`, `experts`, `assert`, `advise` | `{lead} {experts} {assert}` |
 
 One word in a slot covers every phrase built on it. With "sobering" among the
@@ -357,6 +367,43 @@ On documents credited to Claude that played no part in choosing the words, the
 slots find 45 remarks in 45,610 sentences, where a fixed list found 23. In
 157,764 human sentences they find 26 and the fixed list 29; these did help to
 choose the words.
+
+## Document
+
+`std/document` holds rules on the layout of a page. It is off by default; enable
+it with `--enable std/document`. The columns give the share of pages with a
+finding: 303 pages of praised documentation, then the human and Claude documents
+of the table [above](#clarity). The praised pages are the manuals and guides of
+six projects that developers named among the best before November 2022. Twelve
+more such sets served to set the limits.
+
+| Rule | Reports | Change | Praised | Human | Opus 5 |
+|---|---|---|---|---|---|
+| `bare-section` | a section that opens on a bulleted list, a table or code, where more than 20% of the headings do | write a sentence before it that says what it holds | 0.7% | 18% | 54% |
+| `split-heading` | a heading with a second part after a dash or colon, where more than 8% have one | keep the topic and move the rest into the text | 4.3% | 11% | 47% |
+| `single-step` | a numbered list of one item | write a sentence, or indent the text between steps | 0.7% | 6.5% | 1.8% |
+| `stacked-callout` | a `> [!NOTE]` or its like right after another | keep one and write the other as text | 0 | 0 | 0 |
+| `invented-domain` | `mycompany.com`, `foo.org` and the like in code | use `example.com` | 0.3% | 0.5% | 0.4% |
+
+`bare-section` and `split-heading` watch for a habit, as the rules of std/clarity
+do. Their limits are what 95 of 100 praised pages stay under. A heading from the
+`plain` table, such as "See also" or "Options", needs no sentence before its
+list, and `[lint.data]` adds more:
+
+```toml
+[lint.data]
+plain = ["^milestones"]
+```
+
+Praised documentation introduces what it lists. MDN and Google ask for a sentence
+before code, and Microsoft for one before a table but not before a list. Steps
+can follow a heading that names the task, so numbered lists do not count. A
+changelog or the minutes of a meeting can do without the sentence as well, so
+disable the rule there.
+
+The other three report every place. They follow the style guides of Microsoft and
+Google (`single-step`), GitLab and Red Hat (`stacked-callout`) and RFC 2606
+(`invented-domain`).
 
 ## Typeset
 

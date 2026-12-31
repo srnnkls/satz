@@ -63,6 +63,18 @@ typeset.md:3:26: warning [spaced-em-dash] a spaced em dash; close it up
 typeset.md:3:35: warning [bold-emphasis] bold in running text; emphasize through phrasing, or italics now and then
 ```
 
+## Document layout
+
+`std/document` reports how a page is built: sections that open on a list without a word about it, headings with a second part, lists of one step. The first two report only in a file that does it more often than praised documentation.
+
+```scrut
+$ printf '# Cache\n\n## Keys: what they hold\n\n- one\n- two\n\n## Limits\n\n1. Stop it.\n\n## Metrics\n\nSee `https://mycompany.com/m`.\n' > page.md && printf '[lint.config.bare-section]\nmin-words = 5\n[lint.config.split-heading]\nmin-words = 5\n' > satz.toml && satz lint page.md --enable std/document
+page.md:3:4: warning [bare-section] 1 of 4 sections in this file open on a list, a table or code; write a sentence before it that says what it holds
+page.md:3:4: warning [split-heading] 1 of 4 headings in this file have a second part after a dash or colon; keep the topic and move the rest into the text
+page.md:10:4: warning [single-step] a numbered list with one item; write a sentence, or indent the text between steps so that the list goes on
+page.md:14:5: warning [invented-domain] somebody may own this made-up domain; use example.com, example.org or example.net
+```
+
 ## AI text
 
 `std/ai-text` scores a whole file's wording against a weighted table and names the listed words that weigh most. Words people use more pull the score down, and a file under `min-words` is left alone.

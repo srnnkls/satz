@@ -191,7 +191,7 @@ satz: other.toml: no such file or directory
 
 ```scrut
 $ : > satz.toml && satz lint test
-142 lint examples passed
+159 lint examples passed
 ```
 
 ## Module layers
@@ -238,7 +238,7 @@ docs/build.md:3:1: warning [no-todo] resolve the TODO
 
 ```scrut
 $ satz lint test
-144 lint examples passed
+161 lint examples passed
 ```
 
 ## Fixes
@@ -361,7 +361,7 @@ satz: no module or rule salinece; did you mean salience?
 
 ```scrut
 $ satz lint test
-145 lint examples passed
+162 lint examples passed
 ```
 
 ## Stdin
