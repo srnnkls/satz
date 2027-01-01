@@ -30,10 +30,16 @@ The working session hears about a document only when the work is done. B and C b
 
 ## What would count
 
-- **The work is the cause** if A has more unnamed links than F in at least 9 of 10 tasks and by 5 points on average.
+- **The work is the cause** if A has more unnamed links than F in at least 8 of 9 tasks and by 5 points on average.
 - **The design misses the effect** if A stays near the 32% of texts from a brief, far from the 52% in repositories.
-- **A version helps** if its readers list at least a quarter fewer expressions than those of A, in at least 7 of 10 tasks, and answer as many questions.
-- **A parser is worth building** if the work is the cause, and over the 40 texts the share of unnamed links goes with the number of guessed expressions (rank correlation above 0.3).
+- **A version helps** if its readers list at least a quarter fewer expressions than those of A, in at least 7 of 9 tasks, and answer as many questions.
+- **A parser is worth building** if the work is the cause, and over the 36 texts the share of unnamed links goes with the number of guessed expressions (rank correlation above 0.3).
+
+## Changes before the first document
+
+- Nine tasks instead of ten. The permission check of the coding tool refused to start the session for commander.js (`t07`), and it was not started another way. The limits above were 9 of 10, 7 of 10 and 40 texts.
+- The test suites of the projects were not run beforehand, because the same check refused that command. The sessions install what they need and run the tests in their own copies.
+- The copies lack the files `AGENTS.md` and `CLAUDE.md` of the projects, so that no project's rules on style reach a writer.
 
 ## Known limits
 
