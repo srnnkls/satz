@@ -319,8 +319,8 @@ quoted the sentences they disliked. On tasks held back for the test, the
 patterns occur 1.4 to 2.7 times as often in quoted sentences as in the other
 sentences of the preferred essays. For sentences with two or more marks the
 factor is 2.4. For `interrupted-sentence` there was no difference, and the essays have no
-remarks in brackets. Sentences with an image of `stock-image` are quoted 1.8 times
-as often as others of their length. The phrases of
+remarks in brackets. Images chosen from documents alone mark sentences that are
+quoted 1.6 times as often as others of their length. The phrases of
 `announced-claim` were generalized after a first look at these tasks, where a
 fixed list had 3.3; they now have 2.7.
 
@@ -439,8 +439,8 @@ the six habits in one document are rare among people: 3.3% of the praised and
 
 On texts written to the same brief, `joined-and` shows the largest difference: it
 reports 15 of 33 by Claude and 3 of 40 by people. Readers of essays quote such sentences 1.3 times as often as
-others of their length. They quote the sentences of `unchanged-state` no more often,
-so that rule rests on the count alone. `missing-that` follows Google's style guide,
+others of their length. For `unchanged-state` the two halves of the
+essays disagree, so that rule rests on the count alone. `missing-that` follows Google's style guide,
 which asks to keep the word. It passes a pronoun, as in "the file you chose".
 
 The rules read a determiner, the words after it and the verb's `-s`, without a
@@ -603,7 +603,8 @@ readers per pair, and the third from the blind votes behind the
 [Slop Index](https://huggingface.co/datasets/hgaddipati/slop-index). The marks
 were chosen on the third row and on the other half of the first, so only the
 first two rows are a test. They had been opened before the last four marks came
-in. Length and wording do as well there, and neither
+in, and the images were picked with the quotes from these essays in view. Three lists
+of images picked from documents alone give 92 to 95% in the first row. Length and wording do as well there, and neither
 tells a writer what to change.
 
 The limit of 11 is what 95 of 100 human documents stay below. On repository

@@ -95,8 +95,8 @@ rule in std/clarity or std/grammar that names one edit:
 Every mark counts one. Weights fitted to the readers' choices did no better.
 Eleven marks per 1,000 words is more than 95 of 100 human documents have.
 
-Of two essays, readers preferred the one with fewer marks in 93% of the pairs
-held back for the test. The wording score is only a gate. It says little about
+Of two essays, readers preferred the one with fewer marks in more than nine of
+ten pairs held back for the test. The wording score is only a gate. It says little about
 which words to change, so edit what the marks name and look at the score
 afterwards.
 
