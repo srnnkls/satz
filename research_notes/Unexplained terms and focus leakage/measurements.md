@@ -1,6 +1,6 @@
 # Unexplained terms and focus leakage
 
-Own measurements behind `unexplained-term` and `unseen-work` in `std/clarity`. The documents are those of the [profiles study](../Model%20and%20vendor%20profiles/measurements.md), plus 2,460 pages of praised documentation from before November 2022. The [scripts](scripts/) read them from `WORK` and the satz binary from `SATZ`.
+Own measurements behind `unexplained-term` and `padding-noun` in `std/terms` and `unseen-work` in `std/clarity`. The documents are those of the [profiles study](../Model%20and%20vendor%20profiles/measurements.md), plus 2,460 pages of praised documentation from before November 2022. The [scripts](scripts/) read them from `WORK` and the satz binary from `SATZ`.
 
 Focus leakage is the name for a habit of models: names and remarks from the work on a text end up in the text, where the reader can't resolve them.
 
@@ -17,9 +17,9 @@ Medians over documents of 300 words or more, unless the row says otherwise.
 
 The list of abstract nouns was written by hand with the favourites of Claude in it, so the gap is likely overstated. Models name files, figures and functions more often than people do. What is missing is the explanation of their terms.
 
-## unexplained-term
+## unexplained-term, first version
 
-The rule looks for the first "the X gate" in a file that has used neither "X gate" nor "gate" before.
+This section describes the rule before [posts decided](#which-terms-people-use) which terms pass. The rule looks for the first "the X gate" in a file that has used neither "X gate" nor "gate" before.
 
 1. With any noun, the pattern says little: 2.7 per 1,000 words in human files, 4.3 in those by Claude 5.
 2. Terms that two human projects or pull request authors used are left out. The pull requests are from the first quarter of 2025.
@@ -36,7 +36,7 @@ Essay readers quoted 15.2% of the sentences with such a term as bad, against 11.
 
 Neither rule is in a [profile](../../docs/rules.md#profiles), since a profile takes rules that report at least 10% of the documents.
 
-## padding-noun
+## padding-noun, first version
 
 "The endpoint surface" says no more than "the endpoints". The rule reports the first use of each pair of a word and a noun from the `padding` table. Adjectives before the noun and terms from the `established` table are left out. Share of files with a finding, by noun:
 
@@ -55,7 +55,76 @@ Neither rule is in a [profile](../../docs/rules.md#profiles), since a profile ta
 | boundary | 0 | 0.5% | 5.1% | 4.1% | 1.7% |
 | shape | 0 | 0.2% | 1.8% | 3.5% | 1.1% |
 
-The first four nouns are in the table of the rule. Whether the others belong there depends on how a person judges a sample of their findings.
+The first version held the first four nouns. A person who was given 30 findings with all of these nouns could not say which were padding, so the two sections below look for evidence from other people.
+
+## What human editors cut and add
+
+If human editors cut a noun more often than they add it, it is padding to them. Two sources, both from before models wrote much text:
+
+- [WikiAtomicEdits](https://arxiv.org/abs/1808.09422): 9.4 million cuts and 13.7 million additions in English Wikipedia. 47,307 cuts and 50,582 additions are of one noun after another noun.
+- The history up to November 2022 of 20 documentation repositories, among them Django, Kubernetes, Docker, React, Rust and Git. Each pair of words counts once per project, which leaves 2,016 cuts and 1,369 additions.
+
+| Cut / added | Wikipedia | Documentation |
+|---|---|---|
+| surface | 6 / 17 | 1 / 0 |
+| path | 1 / 4 | 7 / 1 |
+| layer | 1 / 6 | 3 / 2 |
+| flow | 7 / 6 | 1 / 0 |
+| loop | 2 / 2 | 1 / 1 |
+| side | 38 / 53 | 1 / 0 |
+| half | 10 / 26 | 0 / 0 |
+| boundary | 6 / 3 | 0 / 0 |
+| shape | 8 / 13 | 0 / 0 |
+| machinery | 2 / 1 | 1 / 1 |
+| story | 26 / 40 | 0 / 0 |
+| posture | 0 / 0 | 0 / 0 |
+
+This does not decide anything. People rarely built such terms, so there was little for editors to cut. Only "path" in documentation leans towards a cut, as in Django's change from "in your project path" to "in your project" ([b41ebcf1b9](https://github.com/django/django/commit/b41ebcf1b9)).
+
+The edits do show which nouns help. Maintainers add nouns that name a kind of thing:
+
+| Cut / added in documentation | | An edit |
+|---|---|---|
+| flags | 1 / 21 | |
+| class | 3 / 10 | "created a formset" to "created a formset class" ([Django](https://github.com/django/django/commit/4c762588ff)) |
+| function | 6 / 13 | |
+| value | 7 / 17 | |
+| command | 17 / 17 | "The join pulls several images" to "The join command pulls several images" ([Docker](https://github.com/docker/docs/commit/113d8e7a67)) |
+
+## Which terms people use
+
+Terminologists tell a term from a chance pair of words by its use in a collection of texts on the subject ([review](https://www.ida.liu.se/~larah03/Publications/tereview_v2.pdf)). The collection here is 6.8 million posts from 45 Stack Exchange sites on software and technology, written by 2021 and taken from the [flax-sentence-embeddings](https://huggingface.co/datasets/flax-sentence-embeddings/stackexchange_title_body_jsonl) copies. Of Stack Overflow it has the first 1.8 GB out of 7.8. The posts come from the Stack Exchange dump of June 2021 (CC BY-SA 4.0; the card of one copy says CC BY-NC-SA 4.0). This repository holds only the counted terms, no text from the posts. A term counts where it stands after an article or a word such as "this" or "your".
+
+Posts with the term, against known judgments:
+
+| Made up by a model | Posts | In use | Posts |
+|---|---|---|---|
+| endpoint surface | 0 | attack surface | 509 |
+| credit gate | 0 | logic gate | 367 |
+| claim ledger | 0 | service layer | 1,396 |
+| bridge receipt | 0 | happy path | 129 |
+| verification story | 0 | test harness | 233 |
+| refund path | 0 | critical path | 221 |
+
+A term from ten or more posts passes. In documents by Claude 5, 72% of the candidates are in fewer than five posts, and in praised documentation 28%. That was measured with a count of terms in any position.
+
+The limit decides term by term, so the nouns "path", "layer", "flow", "loop", "boundary", "shape" and "half" could come back into `unexplained-term`. "Machinery", "mechanism" and "side" are out: Git, Django and NumPy write about "the merge machinery" and "the writable side". "Step", "edge", "window", "hook" and "core" are out because they need 1,856 entries in the list and find little.
+
+| Files with a finding | Human | Praised | Claude 4.x | Claude 5 | Claude 5.5 | Gemini | Codex |
+|---|---|---|---|---|---|---|---|
+| `unexplained-term` | 0.7% | 0.9% | 9.2% | 11.0% | 6.5% | 2.1% | 15.0% |
+| `padding-noun` | 0.2% | 0 | 4.0% | 5.3% | 0.8% | 0.8% | 0 |
+| either | 0.9% | 1.0% | 12.9% | 15.4% | 7.2% | 3.0% | 15.0% |
+
+Of the 26 findings a person had judged, 22 are still reported. "The web tiers" passes now, and the person had named it as one that may be all right. The other three are two misreadings fixed earlier and "the loaded surface", where "loaded" is an adjective.
+
+In a fresh sample of 30 findings, the model that wrote the rule counted four false alarms: a verb ("the platform claims to be"), a term that links to its page, the surface of a real object and an adjective. The rules now skip the first two. No person has read this sample.
+
+The limits of the method:
+
+- A term can be good and have no posts, because the subject is not software or the term is younger than 2021.
+- A reader may not know a term that ten posts use.
+- `unexplained-term` reports 9.7% of the Claude 5 documents in one half and 12.2% in the other, so it stays out of the [profiles](../../docs/rules.md#profiles), which ask for 10% in both.
 
 ## Other signs of the writer's work
 

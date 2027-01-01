@@ -1,0 +1,1 @@
+f=$1; r=$2; lim=$3; curl -sS -L --retry 4 -m 1700 ${lim:+-r $lim} "https://huggingface.co/datasets/flax-sentence-embeddings/$r/resolve/main/$f.jsonl.gz" | gzip -dc 2>/dev/null | python3 vend/att2.py se2/$f.pkl
