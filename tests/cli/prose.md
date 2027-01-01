@@ -105,6 +105,6 @@ $ printf '' > satz.toml && satz lint ai.md --enable ai-wording
 
 ```scrut
 $ printf '# Notes\n\nAfterward the quieter crew kept the whole plan. The harder part came later, and they were honest about it.\n' > plain.md && printf '\nIt needs one person this week: the rest of the crew can wait until spring.\n' | cat plain.md - > marked.md && printf '[lint.config.slop]\nmin-words = 10\n[lint.config.joined-colon]\nmin-words = 10\n' > satz.toml && satz lint plain.md marked.md --enable slop,std/clarity --disable duplicate-content
-marked.md:1:1: warning [slop] reads like AI text (wording 41.1, above 40) and has 28.6 marked passages per 1,000 words, above 11 (colons 28.6, dashes 0.0, negations 0.0, denials 0.0, announcements 0.0, insertions 0.0, long sentences 0.0, long paragraphs 0.0, acting things 0.0, consequences 0.0, absent subjects 0.0); std/clarity and std/grammar name the places
+marked.md:1:1: warning [slop] reads like AI text (wording 41.1, above 40) and has 28.6 marked passages per 1,000 words, above 11 (colons 28.6, dashes 0.0, negations 0.0, denials 0.0, announcements 0.0, insertions 0.0, long sentences 0.0, long paragraphs 0.0, acting things 0.0, consequences 0.0, absent subjects 0.0, images 0.0); std/clarity and std/grammar name the places
 marked.md:5:1: warning [joined-colon] a colon joins two statements, 28.6 times per 1,000 words in this file; end the sentence there, or write how the two connect
 ```

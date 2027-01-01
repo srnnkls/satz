@@ -787,7 +787,7 @@ fn invalid_settings_fail_to_compile() {
     assert!(
         unknown.starts_with("no rule no-such-rule; valid: ")
             && unknown.contains("duplicate-content acting-thing")
-            && unknown.contains("verdict-opener outdated-reference")
+            && unknown.contains("verdict-opener missing-that outdated-reference")
             && unknown.contains("similar-content semantic-content duplicate-heading"),
         "{unknown}"
     );

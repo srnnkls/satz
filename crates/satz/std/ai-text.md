@@ -82,7 +82,7 @@ rule in std/clarity or std/grammar that names one edit:
 
 - statements joined by a colon or a dash
 - two negations in one sentence
-- ", not Y"
+- ", not Y" or ", never Y"
 - a remark that vouches for the next claim
 - a long insertion
 - a sentence of more than 40 words
@@ -90,11 +90,12 @@ rule in std/clarity or std/grammar that names one edit:
 - a thing with a verb for people
 - a consequence hung on the end of a sentence
 - a subject that is absent, as in "nothing reads the file"
+- an image in place of a plain word
 
 Every mark counts one. Weights fitted to the readers' choices did no better.
 Eleven marks per 1,000 words is more than 95 of 100 human documents have.
 
-Of two essays, readers preferred the one with fewer marks in 92% of the pairs
+Of two essays, readers preferred the one with fewer marks in 93% of the pairs
 held back for the test. The wording score is only a gate. It says little about
 which words to change, so edit what the marks name and look at the score
 afterwards.
@@ -103,7 +104,7 @@ afterwards.
 (import std/clarity)
 (import std/grammar)
 (rule slop
-  :message "reads like AI text (wording {@score.1}, above {$max}) and has {@marks.1} marked passages per 1,000 words, above {$marks} (colons {@colons.1}, dashes {@dashes.1}, negations {@negations.1}, denials {@denials.1}, announcements {@claims.1}, insertions {@insertions.1}, long sentences {@sentences.1}, long paragraphs {@paragraphs.1}, acting things {@things.1}, consequences {@consequences.1}, absent subjects {@absences.1}); std/clarity and std/grammar name the places"
+  :message "reads like AI text (wording {@score.1}, above {$max}) and has {@marks.1} marked passages per 1,000 words, above {$marks} (colons {@colons.1}, dashes {@dashes.1}, negations {@negations.1}, denials {@denials.1}, announcements {@claims.1}, insertions {@insertions.1}, long sentences {@sentences.1}, long paragraphs {@paragraphs.1}, acting things {@things.1}, consequences {@consequences.1}, absent subjects {@absences.1}, images {@images.1}); std/clarity and std/grammar name the places"
   :at @f
   (row :table "weights" :key ?w) @row
   (file :prosewords (>= $min-words) (sentence :prose (word ?w))) @f
@@ -120,7 +121,8 @@ afterwards.
     (rate [(acting)] @f @things)
     (rate [(consequence)] @f @consequences)
     (rate [(absent)] @f @absences)
-    (let @marks (+ @colons @dashes @negations @denials @claims @insertions @sentences @paragraphs @things @consequences @absences) (>= $marks))))
+    (rate [(imaged)] @f @images)
+    (let @marks (+ @colons @dashes @negations @denials @claims @insertions @sentences @paragraphs @things @consequences @absences @images) (>= $marks))))
 ```
 
 ### Matches

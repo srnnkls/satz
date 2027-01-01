@@ -27,9 +27,9 @@ turns rules off and `enable` turns opt-in ones on.
 | `std/prose`, off by default | see [Prose](#prose) | `min-words` (300), a threshold per density rule |
 | `std/prose-semantic`, off by default | `exemplar-echo`, `recap-echo` | `threshold` per rule, `exemplars` table |
 | `std/cohesion`, off by default | see [Cohesion](#cohesion) | `min-words` (300), a threshold per rule |
-| `std/clarity`, off by default | see [Clarity](#clarity); defines `packed`, `interrupted`, `packed-items`, `packed-cells`, `tailed`, `additive`, `bare`, `unnamed`, `hedged`, `eased`, `coloned`, `dashed`, `negated`, `denied`, `announced`, `semicoloned`, `bracketed`, `absolute` | `min-words` (300), a `max` for each rule on length or on a rate, `wordy` and `praise` tables, [phrase tables](#phrase-tables) |
+| `std/clarity`, off by default | see [Clarity](#clarity); defines `packed`, `interrupted`, `packed-items`, `packed-cells`, `tailed`, `additive`, `bare`, `unnamed`, `hedged`, `eased`, `coloned`, `dashed`, `negated`, `denied`, `announced`, `semicoloned`, `bracketed`, `absolute`, `imaged` | `min-words` (300), a `max` for each rule on length or on a rate, `wordy`, `images` and `praise` tables, [phrase tables](#phrase-tables) |
 | `std/document`, off by default | see [Document](#document) | `min-words` (300), `max` for `bare-section` and `split-heading`, `plain` table |
-| `std/grammar`, off by default | see [Grammar](#grammar); defines `acting`, `consequence`, `absent`, `unmet` | `min-words` (300), `min-places` (2), a `max` for each habit, `act`, `person`, `det` and `familiar` tables |
+| `std/grammar`, off by default | see [Grammar](#grammar); defines `acting`, `consequence`, `absent`, `unmet`, `joined`, `unchanging` | `min-words` (300), `min-places` (2), a `max` for each habit, `act`, `person`, `det`, `takes`, `unchanging` and `familiar` tables |
 | `std/typeset`, off by default | see [Typeset](#typeset) | `caps-words` table |
 | `std/ai-text`, off by default | `ai-wording`, `slop` | `min-words` (100; 300 for `slop`), `max` (40), `marks` (11, `slop` only), `weights` table |
 
@@ -283,8 +283,9 @@ repository. The rules were written on other documents.
 | `joined-semicolon` | a semicolon, above 5 per 1,000 words | make two sentences, or write how the two connect | 1.9% | 56% |
 | `bracketed-remark` | a remark of three words or more in brackets, above 11.5 per 1,000 words | cut it, or give it a sentence of its own | 5.1% | 31% |
 | `absolute-word` | a word of the `absolutes` table: "every", "never", "nothing", "exactly", above 4.5 per 1,000 words | keep it only where an exception would matter | 6.1% | 74% |
+| `stock-image` | an image of the `images` table: "load-bearing", "lives in", "the gate", above 0.5 per 1,000 words and in two places | the plain form it names | 0.5% | 26% |
 | `stacked-negation` | two negations in one sentence, above 3.5 per 1,000 words | say what does happen, or split them | 1.4% | 23% |
-| `denied-alternative` | ", not Y", above 1.5 per 1,000 words | keep what holds and drop the rest, unless a reader would expect it | 2.8% | 37% |
+| `denied-alternative` | ", not Y" or ", never Y", above 1.5 per 1,000 words | keep what holds and drop the rest, unless a reader would expect it | 2.8% | 46% |
 | `announced-claim` | a phrase of the `remarks` table: "the honest answer", "to be clear", "worth stating" | cut the remark and state the claim | 0 | 6.9% |
 | `packed-item` | a paragraph of more than 80 words in a list item | split it, or explain below the list | 5.1% | 13% |
 | `packed-cell` | more than 40 words in a table cell | one fact per row | 0.5% | 11% |
@@ -301,24 +302,25 @@ repository. The rules were written on other documents.
 | `link-text` | "here", "read more" as link text | name the target | 9.8% | 0 |
 | `chat-residue` | "Here's the updated README" | delete it | 0 | 0 |
 
-The first fourteen rules find passages a reader has to unpack, which is how
+The first fifteen rules find passages a reader has to unpack, which is how
 current models write badly. The other ten find empty words. Models rarely write "in
 order to" today and people do, so a list of plain-language phrases alone would
 pass most AI text.
 
-Seven of the rules watch for a habit: `joined-colon`, `joined-dash`,
-`joined-semicolon`, `bracketed-remark`, `absolute-word`, `stacked-negation` and
-`denied-alternative`. Each keeps quiet until a file of at
+Eight of the rules watch for a habit: `joined-colon`, `joined-dash`,
+`joined-semicolon`, `bracketed-remark`, `absolute-word`, `stock-image`,
+`stacked-negation` and `denied-alternative`. Each keeps quiet until a file of at
 least `min-words` (300) words uses the pattern more often than 95 of 100 human
 documents, and then reports every place. Set `max` to 0 to see each use.
 
-Six of these, `announced-claim` and `long-sentence` mark what readers object to. In
+Most of these, `announced-claim` and `long-sentence` mark what readers object to. In
 [SlopBench](https://arxiv.org/abs/2612.40127), readers of essays by Opus 4.8
 quoted the sentences they disliked. On tasks held back for the test, the
 patterns occur 1.4 to 2.7 times as often in quoted sentences as in the other
 sentences of the preferred essays. For sentences with two or more marks the
 factor is 2.4. For `interrupted-sentence` there was no difference, and the essays have no
-remarks in brackets. The phrases of
+remarks in brackets. Sentences with an image of `stock-image` are quoted 1.8 times
+as often as others of their length. The phrases of
 `announced-claim` were generalized after a first look at these tasks, where a
 fixed list had 3.3; they now have 2.7.
 
@@ -337,7 +339,7 @@ it can supply, so leave the finding open when nobody does.
 
 ### Phrase tables
 
-Seven rules read their phrases from tables, and an entry can hold
+Eight rules read their phrases from tables. Except in `images`, an entry can hold
 [slots](query.md#phrases):
 
 | Rule | Table | Slots | An entry |
@@ -348,6 +350,7 @@ Seven rules read their phrases from tables, and an entry can hold
 | `stacked-hedge` | `hedges` | `may`, `possibly`, `usually` | `{may} {possibly}` |
 | `ease-word` | `ease` | `able`, `easily`, `simply`, `step` | `you {able} {easily}` |
 | `absolute-word` | `absolutes` | | `every` |
+| `stock-image` | `images` | | `load-bearing: needed` |
 | `unnamed-source` | `unnamed` | `lead`, `some`, `experts`, `assert`, `advise` | `{lead} {experts} {assert}` |
 
 One word in a slot covers every phrase built on it. With "sobering" among the
@@ -359,9 +362,11 @@ more:
 grade = ["sobering"]
 openers = ["^also,"]
 praise = ["delightful"]
+images = { "north star" = "goal" }
 ```
 
-`praise` and `wordy` hold plain words, without slots. `[lint.data]` adds to a
+`praise`, `wordy` and `images` hold plain words, without slots. The last two give
+the form to write instead. `[lint.data]` adds to a
 table in every rule that reads it, so a new remark also counts for
 [`slop`](#slop). See [Dictionaries](lint.md#dictionaries) for how to remove
 entries.
@@ -421,18 +426,28 @@ in the pages and documents of the tables above. The limits were set on others.
 | `trailing-so` | a consequence at the end of a sentence: ", so the second call is free", above 2.25 | cut the ones a reader sees anyway, give the others a sentence | 6.3% | 2.3% | 32% |
 | `absent-subject` | "nothing reads the file", "no job waits", above 1.5 | say what does happen | 1.0% | 2.8% | 26% |
 | `unmet-noun` | "the gate" in a text that has mentioned no gate, above 3 | say which one, or introduce it | 0.3% | 7.0% | 16% |
+| `joined-and` | a second statement with its own subject: ", and the client reads it", above 1.5 | give it its own sentence, or say how the two connect | 5.3% | 1.9% | 28% |
+| `unchanged-state` | "stays", "remains", "unchanged", "as before", above 1 | cut it unless a reader would expect a change | 2.6% | 1.4% | 41% |
 | `needless-own` | "the parser's own table" | cut "own" | 3.0% | 1.4% | 29% |
 | `what-cleft` | "the lock is what keeps the order" | "the lock keeps the order" | 0.3% | 0.5% | 8.0% |
 | `verdict-opener` | a sentence that opens "That is a" | join it to the one before, or cut the verdict | 3.0% | 0 | 8.4% |
+| `missing-that` | "the file the parser reads" | "the file that the parser reads" | 11% | 2.8% | 25% |
 
-The first four report a habit and need two places at least, `min-places`. Two of
-the four habits in one document are rare among people: 1.3% of the praised and
-0.5% of the human documents have them, against 41% of Claude's.
+The first six report a habit and need two places at least, `min-places`. Two of
+the six habits in one document are rare among people: 3.3% of the praised and
+0.9% of the human documents have them, against 58% of Claude's.
+
+On texts written to the same brief, `joined-and` shows the largest difference: it
+reports 15 of 33 by Claude and 3 of 40 by people. Readers of essays quote such sentences 1.3 times as often as
+others of their length. They quote the sentences of `unchanged-state` no more often,
+so that rule rests on the count alone. `missing-that` follows Google's style guide,
+which asks to keep the word. It passes a pronoun, as in "the file you chose".
 
 The rules read a determiner, the words after it and the verb's `-s`, without a
 parser. Past tenses and subjects without a determiner escape them. The verbs of
 `acting-thing` are in the tables `act` and `act-plural`, the subjects it leaves
-out in `person` and `person-plural`. `unmet-noun`
+out in `person` and `person-plural`. `missing-that` knows the verbs of the table
+`takes`, most of them in the third person. `unmet-noun`
 leaves out the nouns of `familiar`, about 420 that people write "the" before
 without introducing them, such as the browser or the caller. Add those of your
 project in `[lint.data]`:
@@ -570,32 +585,34 @@ and the edits:
 enable = ["slop", "std/clarity", "std/grammar"]
 ```
 
-Eleven patterns count as marks, and the message gives the rate of each: joined
+Twelve patterns count as marks, and the message gives the rate of each: joined
 colons and dashes, stacked negations, denied alternatives, announced claims, long
 insertions, sentences over 40 words, paragraphs over 150, things with a verb for
-people, trailing consequences and absent subjects. Every mark counts one. Weights fitted to readers' choices did no better, and a plain count can be
+people, trailing consequences, absent subjects and stock images. Every mark counts
+one. Weights fitted to readers' choices did no better, and a plain count can be
 checked by hand.
 
 | Which of two texts do people prefer? | Fewer marks | Lower wording score | Shorter |
 |---|---|---|---|
 | 107 pairs of essays by Opus 4.8, held back for the test | 93% | 95% | 93% |
-| 47 of these pairs with a similar length | 85% | 91% | 86% |
+| 47 of these pairs with a similar length | 86% | 91% | 86% |
 | 2,599 pairs of essays by 87 models, similar length | 64% | 53% | |
 
 The first two rows come from [SlopBench](https://arxiv.org/abs/2612.40127), five
 readers per pair, and the third from the blind votes behind the
 [Slop Index](https://huggingface.co/datasets/hgaddipati/slop-index). The marks
 were chosen on the third row and on the other half of the first, so only the
-first two rows are a test. They had been opened once before the last three marks
-came in. Length and wording do as well there, and neither
+first two rows are a test. They had been opened before the last four marks came
+in. Length and wording do as well there, and neither
 tells a writer what to change.
 
 The limit of 11 is what 95 of 100 human documents stay below. On repository
-documents that did not train the wording score, `slop` reports 74% of 457
-credited to Claude Opus 5 or Fable 5 and later, 65% of 225 credited to Opus 4.5
-to 4.8 and none of 317 from 2022 or earlier.
+documents that did not train the wording score, `slop` reports 78% of 459
+credited to Claude Opus 5 or Fable 5 and later, 68% of 225 credited to Opus 4.5
+to 4.8 and none of 322 from 2022 or earlier.
 
-The mark for unprepared nouns, `unmet-noun`, does not count. Essays and web pages
+The joined statements of `joined-and` do not count. With them `slop` would find a
+little more and agree a little less with readers. The mark for unprepared nouns, `unmet-noun`, does not count either. Essays and web pages
 by people hold many such nouns, and with them `slop` would report nearly every
 essay that readers preferred.
 

@@ -14,6 +14,7 @@ params:
   joined-semicolon: {max: 5}
   bracketed-remark: {max: 11.5}
   absolute-word: {max: 4.5}
+  stock-image: {max: 0.5, min-places: 2}
 data:
   # Phrases, and the slots they fill.
   remarks: ["to be {candid},", "to be {candid}:", "to be {candid} about", "honestly,", "the honest", "an honest", "the {grade} {matter}", "worth {telling}", "not pretend", "{negated} pretend", "without pretending", "{must} be {told} that", "I {concede}", "I {must} {concede}"]
@@ -47,6 +48,7 @@ data:
   assert: [show, shows, have shown, has shown, suggest, suggests, have suggested, has suggested, agree, say, indicate, indicates, believe, argue, prove, proves, have proven, has proven, found, have found, has found, find, finds]
   advise: [suggest, suggests, recommend, recommends, dictate, dictates]
   # Words, read one row at a time.
+  images: {a dial: a setting, a gate: a check, a seam: a boundary, bake in: include, baked in: built in, baked into: built into, bakes in: includes, belt and braces: a second safeguard, belt and suspenders: a second safeguard, belt-and-braces: a second safeguard, belt-and-suspenders: a second safeguard, bites: causes trouble, blast radius: what it can affect, buys nothing: has no effect, buys us: gives us, buys you: gives you, carries its weight: is worth having, carry its weight: be worth having, drift apart: stop matching, drift from: stop matching, drifts: stops matching, earn its place: be needed, earn their keep: are worth having, earn their place: are needed, earned its place: is needed, earns its keep: is worth having, earns its place: is needed, fall out of: follow from, falls out of: follows from, footgun: easy mistake, footguns: easy mistakes, gated behind: only with, gated by: allowed by, gated on: waiting for, guardrail: limit, guardrails: limits, in lockstep: together, knob: setting, knobs: settings, land at: go to, land in: go into, land on: go to, landed as: arrived as, landed at: went to, landed in: went into, landed on: went to, landed with: came with, lands as: arrives as, lands at: goes to, lands in: goes into, lands on: goes to, lands with: comes with, lean on: rely on, leaned on: relied on, leaning on: relying on, leans on: relies on, lever: setting, levers: settings, live alongside: are alongside, live behind: are behind, live beside: are beside, live in: are in, live inside: are inside, live next to: are next to, live outside: are outside, live under: are under, lives alongside: is alongside, lives at: is at, lives behind: is behind, lives beside: is beside, lives in: is in, lives inside: is inside, lives next to: is next to, lives outside: is outside, lives under: is under, load-bearing: needed, loudly: with an error, paper over: hide, papering over: hiding, papers over: hides, pays for itself: is worth it, plumbing: supporting code, pulls its weight: is worth having, quietly: without a message, ride on: depend on, rides on: depends on, sharp edge: problem, sharp edges: problems, sit above: are above, sit alongside: are alongside, sit at: are at, sit behind: are behind, sit below: are below, sit beside: are beside, sit between: are between, sit in: are in, sit inside: are inside, sit next to: are next to, sit on: are on, sit on top of: are on top of, sit outside: are outside, sit under: are under, sits above: is above, sits alongside: is alongside, sits at: is at, sits behind: is behind, sits below: is below, sits beside: is beside, sits between: is between, sits in: is in, sits inside: is inside, sits next to: is next to, sits on: is on, sits on top of: is on top of, sits outside: is outside, sits under: is under, the backbone of: the main part of, the ceiling: the maximum, the dial: the setting, the floor: the minimum, the gate: the check, the seam: the boundary, the seams: the boundaries, the spine of: the main part of, wire up: connect, wired into: connected to, wired to: connected to, wired up: connected, wires up: connects}
   wordy: {in order to: to, due to the fact that: because, in the event that: if, in spite of the fact that: although, despite the fact that: although, at this point in time: now, at the present time: now, for the purpose of: for, for the purposes of: for, with regard to: about, with regards to: about, in regard to: about, in regards to: about, with the exception of: except, prior to: before, subsequent to: after, a large number of: many, a small number of: a few, the majority of: most, has the ability to: can, have the ability to: can, has the capability to: can, is able to: can, are able to: can, on a daily basis: daily, on a weekly basis: weekly, on a monthly basis: monthly, on a regular basis: regularly, in close proximity to: near, make use of: use, makes use of: uses, making use of: using, by means of: by, each and every: every, first and foremost: first, in most cases: usually, a number of: several, a variety of: many, a wide variety of: many, a wide range of: many, a broad range of: many, a wide array of: many, a multitude of: many, a plethora of: many, a myriad of: many, numerous: many, take into consideration: consider, until such time as: until, in light of the fact that: because}
   praise: [seamless, seamlessly, robust, powerful, comprehensive, cutting-edge, state-of-the-art, best-in-class, world-class, enterprise-grade, production-grade, battle-tested, blazing, blazingly, lightning-fast, elegant, elegantly, intuitive, sophisticated, innovative, rock-solid, unparalleled, next-generation, game-changing, game-changer]
 ---
@@ -222,11 +224,11 @@ The scan skips a file it cannot read and goes on.
 
 ## denied-alternative
 
-"Y, not X", in a file where that is common. The denial helps where a reader
+"Y, not X" or "Y, never X", in a file where that is common. The denial helps where a reader
 would expect X. Elsewhere it argues with nobody.
 
 ```sq
-(define (denied) (sentence :prose #"(?i), (?:and |but )?not [^.;:,]{1,70}(?:[.;:,)—!?]|$)" :prose (not #"(?i), (?:and |but )?not (?:only|just|to mention|that|because|least|all|every|always|necessarily|sure|yet)\b")))
+(define (denied) (sentence :prose #"(?i), (?:and |but )?(?:not|never) [^.;:,]{1,70}(?:[.;:,)—!?]|$)" :prose (not #"(?i), (?:and |but )?not (?:only|just|to mention|that|because|least|all|every|always|necessarily|sure|yet)\b")))
 (rule denied-alternative
   :message "\", not …\" denies an alternative, {@r.1} times per 1,000 words in this file; keep what holds and drop the rest, unless a reader would expect it"
   :at @s
@@ -358,6 +360,41 @@ Every setting lives in exactly one file, and nothing else reads it.
 
 ```md min-words=0 max=0
 The settings live in one file, which only the server reads.
+```
+
+## stock-image
+
+An image in place of a plain word, in a file where that is common: a check is a
+"gate", a file "lives in" a folder, and what is needed is "load-bearing". The
+`images` table gives the plain form of each. An image brings along meanings the
+writer did not choose, and readers of essays quote these sentences often.
+
+```sq
+(define (imaged) (sentence :prose (phrase "images")))
+(rule stock-image
+  :message "\"{?w}\" is an image, a habit in this file ({@r.1} per 1,000 words); write it plainly, as in \"{?plain}\""
+  :at @m
+  (row :table "images" :key ?w :value ?plain)
+  (file :prosewords (>= $min-words) :prosewords ?words (sentence :prose (word ?w) @m)) @f
+  (group @m @f ?words ?w ?plain
+    (rate [(imaged)] @f @r (> $max))
+    (let @n (/ (* @r ?words) 1000) (> (- $min-places 0.5)))))
+```
+
+### Matches
+
+```md min-words=0 min-places=1 max=0
+The lock file lives in the cache folder.
+```
+
+```md min-words=0 min-places=1 max=0
+This check is load-bearing.
+```
+
+### Passes
+
+```md min-words=0 min-places=1 max=0
+The lock file is in the cache folder. The build needs this check.
 ```
 
 ## packed-item

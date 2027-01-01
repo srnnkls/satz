@@ -8,6 +8,8 @@ params:
   trailing-so: {max: 2.25}
   absent-subject: {max: 1.5}
   unmet-noun: {max: 3}
+  joined-and: {max: 1.5}
+  unchanged-state: {max: 1}
 data:
   # `{det} ... {act}` is a determiner, up to three words and the verb. `*s` is
   # a word that ends in "s", here a plural noun.
@@ -20,6 +22,18 @@ data:
   det-plural: [all, both, four, its, many, most, our, some, the, their, these, those, three, two, your]
   person: [admin, administrator, agent, anyone, attacker, author, buyer, caller, child, client, community, company, contributor, court, customer, developer, engineer, everyone, government, group, guest, he, human, it, law, maintainer, man, manager, member, nobody, one, operator, organization, owner, partner, person, player, programmer, reader, researcher, reviewer, seller, she, someone, student, teacher, team, that, user, vendor, visitor, what, which, who, woman, writer, you]
   person-plural: [children, companies, men, others, parties, people, women]
+  # "the file the parser reads": two nouns with a determiner each, then a verb.
+  # `small` are words that no noun can stand for.
+  bare-clause: ["{head} * {inner} * {takes}"]
+  other-clause: ["{head} {small} {inner} * {takes}", "{head} *ly {inner} * {takes}", "{head} *ing {inner} * {takes}", "{giving} {head} * {inner}", "{head} {moment} {inner}"]
+  head: [a, all, an, any, each, every, first, last, "no", one, only, other, same, some, the, two, what]
+  inner: [a, an, another, each, every, its, one, the, their, this]
+  moment: [time, moment, day, way, scenes, box]
+  giving: [allow, allows, ask, asking, asks, assign, assigns, bring, brings, call, calling, calls, cost, costs, denies, deny, find, finds, gave, give, gives, giving, grant, grants, hand, hands, has, have, hear, help, helps, keep, keeps, lend, let, lets, letting, made, make, makes, making, name, names, offer, offers, owe, owes, pass, passes, passing, save, saves, see, sees, send, sending, sends, show, showing, shows, teach, teaches, tell, telling, tells, told, watch]
+  takes: [aborts, accepts, accesses, achieves, acknowledges, activates, acts, actually, adapts, adds, advances, advertises, affects, agrees, aims, allocates, allows, already, appends, applies, approves, arises, arrives, asks, asserts, assigns, assumes, attaches, authenticates, avoids, backs, beats, becomes, begins, behaves, believes, belongs, binds, blends, boasts, borrows, breaks, brings, broadcasts, buys, calculates, calls, can, cancels, cannot, captures, cares, carries, catches, causes, changes, checks, chooses, cleans, clears, closes, collapses, collects, combines, comes, compares, compiles, complements, completes, composes, compresses, computes, configures, confirms, conforms, connects, considers, constitutes, consumes, contains, continues, contributes, controls, converts, corresponds, costs, could, covers, creates, crosses, decides, declares, decreases, defines, deletes, delivers, demonstrates, denies, denotes, depends, derives, describes, deserves, detects, determines, did, dies, directs, disagrees, disappears, discards, disconnects, discovers, discusses, dispatches, displays, distinguishes, does, drains, draws, drops, earns, elevates, eliminates, embeds, embodies, emits, enables, encapsulates, encounters, encourages, ends, enhances, ensures, enters, equals, establishes, evaluates, exceeds, executes, exits, expands, expects, expires, explains, exposes, extends, extracts, fails, falls, feeds, feels, fetches, fills, finds, finishes, fits, flips, folds, follows, forbids, forwards, frees, freezes, gains, gathers, generates, gets, gives, goes, grows, had, handles, hangs, has, helps, hides, holds, honors, identifies, ignores, illustrates, implements, implies, imposes, improves, includes, increases, indicates, informs, infuses, inherits, initializes, injects, installs, instantiates, instructs, integrates, intends, interacts, interprets, introduces, invalidates, invites, invokes, involves, iterates, itself, keeps, kills, knows, lacks, lasts, lays, leads, learns, leaves, lends, lets, lies, links, listens, lists, loads, locates, looks, loses, maintains, makes, manages, matches, may, meets, might, modifies, moves, must, mutates, names, narrows, needs, never, offers, omits, opens, operates, opts, outlives, overwrites, owns, parses, passes, pauses, pays, performs, permits, persists, picks, pins, plays, points, predates, prefers, prepares, presents, preserves, prevents, proceeds, produces, progresses, prohibits, promises, proposes, protects, proves, provides, publishes, pulls, pushes, puts, queries, raises, reaches, reads, receives, recognizes, recommends, recreates, reduces, refers, reflects, refreshes, refuses, regenerates, rejects, relates, relies, reloads, remembers, reminds, removes, renders, replaces, replays, reports, represents, reproduces, requires, reserves, resets, resides, resolves, respects, responds, restores, restricts, resumes, retains, retrieves, returns, reuses, reveals, rewrites, rises, rotates, runs, satisfies, saves, says, scales, scrolls, sees, selects, sells, sends, separates, serves, sets, should, showcases, shows, sits, skips, solves, sounds, spawns, speaks, specifies, spends, splits, stands, starts, stays, stops, stores, strips, submits, subscribes, substitutes, succeeds, suggests, suits, summarizes, supplies, supports, survives, suspends, takes, talks, teaches, tells, tends, terminates, throws, touches, tracks, transcends, transforms, translates, treats, tries, turns, understands, unfolds, uses, utilizes, validates, varies, violates, walks, wants, warns, watches, will, wishes, works, would, wraps, writes, yields]
+  small: [about, above, across, after, again, against, all, almost, along, already, also, although, always, among, and, any, apart, are, around, as, at, be, because, become, becomes, been, before, behind, being, below, better, between, beyond, bigger, both, but, by, call, calls, can, cannot, closer, contain, containing, contains, could, create, creates, deeper, define, defines, despite, did, do, does, down, during, each, earlier, easier, either, entire, even, ever, every, exactly, except, faster, few, fewer, find, finds, following, follows, for, found, from, full, further, gave, get, gets, give, gives, got, greater, had, half, harder, has, have, here, higher, hold, holds, how, if, in, includes, including, inside, instead, into, is, just, keep, keeps, larger, later, leave, leaves, less, let, lets, like, longer, lower, made, make, makes, many, match, matches, may, mean, means, might, more, most, much, must, near, nearly, need, needed, needs, neither, never, newer, "no", nor, not, now, of, "off", often, older, "on", once, only, onto, or, otherwise, out, outside, over, per, provide, provides, quite, rather, read, reads, representing, represents, require, requires, return, returned, returns, same, send, sends, set, sets, several, shall, shorter, should, show, shows, since, slower, smaller, so, some, soon, sooner, still, stronger, such, take, takes, tell, tells, than, that, then, there, though, through, thus, to, together, too, took, toward, towards, twice, under, unless, unlike, until, up, upon, use, used, uses, using, usually, very, via, was, were, what, whatever, when, whenever, where, wherever, whether, which, while, who, whole, whom, whose, why, will, with, within, without, worse, would, write, writes, yet]
+  # Words for a state that does not change.
+  unchanging: [stay, stays, stayed, remain, remains, remained, unchanged, untouched, intact, as before, as it is, as it was, as they are, as they were, keeps its, keeps their, keeps the, keeps working, keeps running, keeps going]
   # Nouns people write "the" before although nothing introduced them, from
   # human documentation written before 2022.
   familiar: [above, abstract, action, algorithm, alternative, answer, answers, application, argument, arguments, array, attribute, attributes, author, backend, background, basics, beginning, behavior, behaviour, benefits, best, block, blockchain, board, body, book, bottom, branch, browser, build, button, cache, calculation, call, callback, callbacks, caller, callers, capabilities, capability, case, cause, center, chain, change, changes, character, checkbox, children, chip, class, classpath, clause, client, code, codebase, colon, column, columns, command, community, comparison, compiler, compilers, complexity, component, components, computation, computations, computer, concept, concepts, condition, configuration, connection, connections, console, constant, constants, constraint, constraints, construct, constructor, constructors, container, content, contents, context, contrary, convention, conversion, core, course, crate, creation, data, database, debugger, decision, declaration, decoder, decorator, default, defaults, descriptions, design, destination, details, developer, dictionary, difference, differences, directive, directory, discussion, disk, display, distinction, distribution, document, documentation, domain, downside, easiest, ecosystem, editor, effect, effort, element, engine, entries, entry, environment, error, example, exception, executable, existing, expectation, expression, extension, failure, feature, field, fields, file, filename, filesystem, first, flag, folder, following, foreground, form, format, former, forum, fourth, framework, function, functionality, functions, future, game, goal, goals, grammar, header, heading, headings, heap, hierarchy, hood, host, hosts, idea, ideas, implementation, implicit, information, initializer, input, inputs, installation, installer, instance, instruction, instructions, intent, intention, interface, internet, interpreter, issue, item, kernel, keyboard, keys, keyword, language, last, latter, layout, leading, left, libraries, library, like, limit, line, link, linker, list, literature, location, lookup, loop, machine, macro, macros, maintainers, major, manual, marker, markup, meaning, meantime, members, menu, message, method, methods, middle, model, module, moment, month, name, names, namespace, network, next, notation, number, object, objects, operation, operator, opposite, optimizer, option, options, order, origin, original, other, others, outcome, output, package, page, parameter, parameters, parent, parser, part, parts, past, patch, path, pattern, payload, performance, plan, planner, platform, point, possibilities, prefix, previous, primary, problem, procedure, process, profile, program, programmer, project, prompt, properties, property, proposal, pros, protocol, purpose, queryset, question, queue, reader, reason, receiver, recommendation, record, reference, registry, relation, repo, repository, request, requirement, requirements, resources, response, rest, restriction, result, resulting, results, right, road, role, root, rule, rules, runtime, same, scene, scenes, schema, scheme, screen, script, second, section, sender, senders, sentence, server, session, setting, settings, setup, shell, side, sidebar, signature, signatures, simplest, site, situation, size, software, solution, source, spec, specification, stack, standard, start, statement, statements, steps, stream, string, struct, structure, style, styles, subject, submodule, surface, switch, symbol, symbols, syntax, system, table, target, task, tasks, technique, techniques, template, term, terminal, terms, tests, text, third, time, tool, toolchain, topic, trait, transaction, tree, trick, tutorial, type, types, unit, usage, user, username, utility, value, values, variable, view, viewport, views, webpage, webserver, website, wheel, wild, wire, word, words, work, world, years]
@@ -37,8 +51,8 @@ show most subjects, and the patterns read `:prose`, so code spans, markup and
 double-quoted text are left out. They miss past tenses and
 subjects without a determiner.
 
-The first four rules report a habit: a file that does it at least twice, and
-more often than 95 of 100 human documents. The last three report each place.
+The first six rules report a habit: a file that does it at least twice, and
+more often than 95 of 100 human documents. The last four report each place.
 
 ## acting-thing
 
@@ -199,6 +213,69 @@ A gate checks each build. The build stops here and waits for the gate.
 The page loads once the browser is ready.
 ```
 
+## joined-and
+
+A second statement with a subject of its own, joined on with ", and", in a file
+where that is common. Each half could stand alone, and the "and" does not say
+how they belong together.
+
+```sq
+(define (joined) (sentence :prose #"(?i)\w, and (?:it|they|this|that|these|those|nothing|neither|both|each|one|(?:the|an?|its|their|your|our|each|every|no|one|any|that|this) [a-z-]+(?: [a-z-]+){0,2}) (?:is|are|was|were|has|have|had|can|cannot|could|will|would|does|do|did|must|should|may|might|[a-z]+[^s'iu]s)\b"))
+(rule joined-and
+  :message "\", and\" joins on a second statement, a habit in this file ({@r.1} per 1,000 words); give it its own sentence, or say how the two connect"
+  :at @s
+  (file :prosewords (>= $min-words) :prosewords ?words (joined) @s) @f
+  (group @s @f ?words
+    (rate [(joined)] @f @r (> $max))
+    (let @n (/ (* @r ?words) 1000) (> (- $min-places 0.5)))))
+```
+
+### Matches
+
+```md min-words=0 min-places=1 max=0
+The server writes the file, and the client reads it back.
+```
+
+### Passes
+
+```md min-words=0 min-places=1 max=0
+The server writes the file and closes it. The client reads it back.
+```
+
+```md min-words=0 min-places=1 max=0
+The server writes the header, the body, and the checksum of both.
+```
+
+## unchanged-state
+
+What stays as it was: "stays", "remains", "unchanged", "as before", in a file
+where that is common. A reader assumes that what the text does not mention has
+not changed. Keep the sentence where someone would expect a change.
+
+```sq
+(define (unchanging) (sentence :prose (phrase "unchanging")))
+(rule unchanged-state
+  :message "says what does not change, a habit in this file ({@r.1} per 1,000 words); cut it unless a reader would expect a change"
+  :at @m
+  (file :prosewords (>= $min-words) :prosewords ?words
+    (sentence :prose (phrase "unchanging") @m)) @f
+  (group @m @f ?words
+    (rate [(unchanging)] @f @r (> $max))
+    (let @n (/ (* @r ?words) 1000) (> (- $min-places 0.5)))))
+```
+
+### Matches
+
+```md min-words=0 min-places=1 max=0
+The command moves the file. The index stays where it is.
+```
+
+### Passes
+
+```md min-words=0 min-places=1 max=0
+The command moves the file.
+```
+
 ## needless-own
 
 "The parser's own table" says no more than "the parser's table", unless the text
@@ -282,4 +359,41 @@ The cache is never cleared, which limits it to small sites.
 
 ```md
 That option is deprecated.
+```
+
+## missing-that
+
+"The file the parser reads": a clause with its own noun as subject, and no
+"that" in front. A reader meets two nouns in a row and has to work out that the
+second starts a clause. Google's style guide asks to keep the word. With a
+pronoun, as in "the file you chose", the clause reads easily and passes.
+
+```sq
+(rule missing-that
+  :message "a clause follows the noun without \"that\"; write \"the file that the parser reads\""
+  :at @m
+  (sentence
+    :prose (phrase "bare-clause") @m
+    :prose (not (phrase "other-clause"))
+    :prose (not #"(?i)(?:^|[,;:—(] ?)(?:for|in|on|at|when|if|with|after|before|by|during|from|once|next|first|last|to|as|since|while|within|under|unless|until|without|inside|through|whenever|where|every time|each time|behind|beyond|out of|the (?:next|first|last) time)(?: [a-z'’-]+){1,7} (?:the|an?|its|their|this|each|every|another|one) ")) @s)
+```
+
+### Matches
+
+```md
+The cache holds the files the parser needs.
+```
+
+### Passes
+
+```md
+The cache holds the files that the parser needs.
+```
+
+```md
+The cache holds the files you need.
+```
+
+```md
+On the first run the parser needs a minute.
 ```

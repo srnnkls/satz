@@ -231,7 +231,7 @@ fn slop_needs_the_wording_and_the_marks() {
     assert_eq!(
         messages,
         [
-            "reads like AI text (wording 45.0, above 40) and has 76.9 marked passages per 1,000 words, above 50 (colons 76.9, dashes 0.0, negations 0.0, denials 0.0, announcements 0.0, insertions 0.0, long sentences 0.0, long paragraphs 0.0, acting things 0.0, consequences 0.0, absent subjects 0.0); std/clarity and std/grammar name the places"
+            "reads like AI text (wording 45.0, above 40) and has 76.9 marked passages per 1,000 words, above 50 (colons 76.9, dashes 0.0, negations 0.0, denials 0.0, announcements 0.0, insertions 0.0, long sentences 0.0, long paragraphs 0.0, acting things 0.0, consequences 0.0, absent subjects 0.0, images 0.0); std/clarity and std/grammar name the places"
         ]
     );
     let habits = "The gizmo refuses it. Nothing stops the wheel, so the shed is loud.\n";
