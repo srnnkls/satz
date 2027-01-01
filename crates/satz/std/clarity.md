@@ -50,7 +50,7 @@ data:
   # "the minutes ledger": nouns that models make terms with and people rarely do.
   # A sentence with an entry of `settled` explains the term or uses plain words.
   abstract: [ceiling, ceilings, contract, contracts, envelope, envelopes, floor, floors, gate, gates, guard, guards, harness, harnesses, invariant, invariants, lane, lanes, ledger, ledgers, oracle, oracles, posture, probe, probes, rail, rails, receipt, receipts, rung, rungs, seam, seams, surface, surfaces, sweep, sweeps, tier, tiers, trap, traps, verdict, verdicts]
-  settled: ["{be} the ... {abstract}", "the {plain} {abstract}", "{abstract}, {article}", "{abstract} {be} {article}", "{abstract} means"]
+  settled: ["{be} the ... {abstract}", "the {plain} {abstract}", "{abstract}, {article}", "{abstract} {be} {article}", "{abstract} means", "that the * surfaces"]
   be: [is, are, was, were, as, be, called, named]
   article: [a, an, the, which, where, meaning, "i.e."]
   plain: [same, other, first, last, second, third, next, whole, only, new, old, current, existing, following, previous, entire, main, single, right, left, given, actual, original, final, full, lower, upper, top, bottom, real, correct, wrong, default, usual, latest, newest, oldest, highest, lowest, resulting, remaining, relevant]
@@ -461,6 +461,14 @@ The existing byte-for-byte tests are the regression oracle.
 
 ```md min-words=0
 Orders run through the validation gate in `scripts/validate.mjs` before they ship.
+```
+
+```md min-words=0
+The fuzz job runs the **authoritative** `py_rapidfuzz` gate on each commit.
+```
+
+```md min-words=0
+Correct the stale claim about instrumentation that the fold surfaces.
 ```
 
 ```md min-words=0

@@ -955,6 +955,12 @@ impl<'q, 't> Matcher<'q, 't> {
             return false;
         };
         if !word.chars().all(char::is_alphabetic) {
+            // Prose leaves code out, so the words of a phrase can stand on
+            // both sides of a code span.
+            let phrase = source.text().get(place.clone());
+            if phrase.is_none_or(|text| text.contains('`')) {
+                return false;
+            }
             let before = source.text().get(..place.start);
             return before.is_some_and(|text| find_word(text, word).is_none());
         }

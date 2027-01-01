@@ -27,10 +27,10 @@ The rule looks for the first "the X gate" in a file that has used neither "X gat
 
 | Files with a finding, both halves | Human | Praised | Claude 4.x | Claude 5 | Claude 5.5 | Gemini | Codex |
 |---|---|---|---|---|---|---|---|
-| `unexplained-term` | 0 / 0 | 0.2% | 4.9 / 5.7% | 4.7 / 9.8% | 3.5 / 2.4% | 0.8 / 0% | 6.7 / 13.3% |
+| `unexplained-term` | 0 / 0 | 0.2% | 4.9 / 5.3% | 4.7 / 9.4% | 3.5 / 2.4% | 0.8 / 0% | 6.7 / 13.3% |
 | `unseen-work` | 0 / 0 | 0.4% | 1.6 / 0% | 3.2 / 1.4% | 0.6 / 1.2% | 0 / 0 | 6.7 / 0% |
 
-The findings were read in five rounds, and each of the first four changed the rule. In the last round, with findings that had not been read before, 17 of 26 were unclear to a reader of the file alone. A model read them, so the figure needs a check by a person.
+The findings were read in five rounds, and each of the first four changed the rule. In the last round, with findings that had not been read before, a person called about 24 of 26 unclear or needlessly abstract. The model that wrote the rule had counted 17 from excerpts. With the full sentences it counted 9 as unclear and 5 as arguable, since it passed every term it could work out from the context. Two of the 26 had code between the words and one took a verb for a noun; the rule now skips all three.
 
 Essay readers quoted 15.2% of the sentences with such a term as bad, against 11.4% of others of their length. With 99 sentences that can be chance.
 

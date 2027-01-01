@@ -288,7 +288,7 @@ repository. The rules were written on other documents.
 | `bracketed-remark` | a remark of three words or more in brackets, above 11.5 per 1,000 words | cut it, or give it a sentence of its own | 5.1% | 31% |
 | `absolute-word` | a word of the `absolutes` table: "every", "never", "nothing", "exactly", above 4.5 per 1,000 words | keep it only where an exception would matter | 6.1% | 74% |
 | `stock-image` | an image of the `images` table: "load-bearing", "lives in", "the gate", above 0.5 per 1,000 words and in two places | say what it stands for here, or use the plain form | 0.5% | 26% |
-| `unexplained-term` | a made-up term the file does not explain: "the minutes ledger", "the credit gate" | say what it is, or name the thing itself | 0 | 9.8% |
+| `unexplained-term` | a made-up term the file does not explain: "the minutes ledger", "the credit gate" | say what it is, or name the thing itself | 0 | 9.4% |
 | `unseen-work` | a remark on the work on the text: "an earlier version of this section", "checked in this session" | say what holds now | 0 | 1.4% |
 | `stacked-negation` | two negations in one sentence, above 3.5 per 1,000 words | say what does happen, or split them | 1.4% | 23% |
 | `denied-alternative` | ", not Y" or ", never Y", above 1.5 per 1,000 words | keep what holds and drop the rest, unless a reader would expect it | 2.8% | 46% |
@@ -362,9 +362,9 @@ know:
 established = ["credit gate", "wire contract"]
 ```
 
-Of 26 findings that played no part in writing the rule, 17 were terms a reader of
-the file alone can't resolve. The others were clear from their words, such as "the
-free-tier ceiling". The rule can't see a term that comes with "a" and no
+Of 26 findings that played no part in writing the rule, a reader found about 24
+unclear or needlessly abstract. Some can be worked out, such as "the free-tier
+ceiling", and "limit" would still say it better. The rule can't see a term that comes with "a" and no
 explanation, or one built on another noun.
 
 `unseen-work` finds the plainest signs of work on a text. In the log of a session

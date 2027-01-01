@@ -252,7 +252,8 @@ Compared with a variable:
   :prose (gap ?w @d))` measures every recurring word.
 - `(new ?w)`, on `:prose` only, holds the word `?w` once, and the file holds it
   nowhere before that: not in a heading, a table, code or the frontmatter, and
-  neither in the singular nor in the plural. `(new ?w "table")` also leaves out
+  neither in the singular nor in the plural. A phrase with code between its
+  words does not count. `(new ?w "table")` also leaves out
   the words of a data table. `(sentence :prose /\bthe (?<w>[a-z]+)\./
   :prose (new ?w))` finds a closing "the gate" that no earlier line prepared.
 - `(covers ?x)` is it or a dotted prefix of it: `code.style` covers
