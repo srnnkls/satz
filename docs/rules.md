@@ -7,6 +7,7 @@ satz embeds four lint modules whose rules run by default under
 - [`std/cohesion`](#cohesion) on sentences that do not connect
 - [`std/clarity`](#clarity) on sentences a reader has to unpack and words that
   say nothing
+- [`std/terms`](#terms) on terms made up in the text, which a reader can't look up
 - [`std/document`](#document) on the layout of a page: lists without an
   introduction, headings with a second part
 - [`std/grammar`](#grammar) on who acts in a sentence, where it starts and what it
@@ -31,6 +32,7 @@ turns rules off and `enable` turns opt-in ones on.
 | `std/prose-semantic`, off by default | `exemplar-echo`, `recap-echo` | `threshold` per rule, `exemplars` table |
 | `std/cohesion`, off by default | see [Cohesion](#cohesion) | `min-words` (300), a threshold per rule |
 | `std/clarity`, off by default | see [Clarity](#clarity); defines `packed`, `interrupted`, `packed-items`, `packed-cells`, `tailed`, `additive`, `bare`, `unnamed`, `hedged`, `eased`, `coloned`, `dashed`, `negated`, `denied`, `announced`, `semicoloned`, `bracketed`, `absolute`, `imaged` | `min-words` (300), a `max` for each rule on length or on a rate, `wordy`, `images` and `praise` tables, [phrase tables](#phrase-tables) |
+| `std/terms`, off by default | `unexplained-term`, `padding-noun` | `min-words` (300), `abstract`, `padding` and `established` tables, [phrase tables](#phrase-tables) |
 | `std/document`, off by default | see [Document](#document) | `min-words` (300), `max` for `bare-section` and `split-heading`, `plain` table |
 | `std/grammar`, off by default | see [Grammar](#grammar); defines `acting`, `consequence`, `absent`, `unmet`, `joined`, `unchanging` | `min-words` (300), `min-places` (2), a `max` for each habit, `act`, `person`, `det`, `takes`, `unchanging` and `familiar` tables |
 | `std/typeset`, off by default | see [Typeset](#typeset) | `caps-words` table |
@@ -288,8 +290,6 @@ repository. The rules were written on other documents.
 | `bracketed-remark` | a remark of three words or more in brackets, above 11.5 per 1,000 words | cut it, or give it a sentence of its own | 5.1% | 31% |
 | `absolute-word` | a word of the `absolutes` table: "every", "never", "nothing", "exactly", above 4.5 per 1,000 words | keep it only where an exception would matter | 6.1% | 74% |
 | `stock-image` | an image of the `images` table: "load-bearing", "lives in", "the gate", above 0.5 per 1,000 words and in two places | say what it stands for here, or use the plain form | 0.5% | 26% |
-| `unexplained-term` | a made-up term the file does not explain: "the minutes ledger", "the credit gate" | say what it is, or name the thing itself | 0 | 8.0% |
-| `padding-noun` | an abstract noun after the word that says it all: "the endpoint surface" | write "the endpoints", or say what about them you mean | 0.2% | 6.7% |
 | `unseen-work` | a remark on the work on the text: "an earlier version of this section", "checked in this session" | say what holds now | 0 | 1.4% |
 | `stacked-negation` | two negations in one sentence, above 3.5 per 1,000 words | say what does happen, or split them | 1.4% | 23% |
 | `denied-alternative` | ", not Y" or ", never Y", above 1.5 per 1,000 words | keep what holds and drop the rest, unless a reader would expect it | 2.8% | 46% |
@@ -344,39 +344,12 @@ disable `long-paragraph` and `long-sentence` there. `bare-comparison`,
 `unnamed-source` and `praise-word` ask for a fact that only someone who knows
 it can supply, so leave the finding open when nobody does.
 
-### Unexplained terms
+### Remarks on the work
 
-While a model works, it gives names to what it deals with. In the text the name
-stays and the explanation is missing. That is *focus leakage*: the writer's view
-of the moment gets into a text for someone who never had it. Two rules look for
-it.
-
-`unexplained-term` reports "the credit gate" where the file has named neither a
-credit gate nor any gate before. It looks at 20 nouns that models build such
-terms with and people rarely do, among them "gate", "ledger", "contract" and
-"floor". A sentence that says what the thing is passes, and so do terms in
-the `established` table, such as "the attack surface". Add those your readers
-know:
-
-```toml
-[lint.data]
-established = ["credit gate", "wire contract"]
-```
-
-Of 26 findings that played no part in writing the rule, a reader found about 24
-unclear or needlessly abstract. Some can be worked out, such as "the free-tier
-ceiling", and "limit" would still say it better. The rule can't see a term that comes with "a" and no
-explanation, or one built on another noun.
-
-`padding-noun` reports the other kind of made-up term, where nothing is hidden. "The
-endpoint surface" is the endpoints, and a reader looks for more behind it. The
-`padding` table holds four nouns so far: "surface", "machinery", "posture" and
-"story". A surface you can touch or see is reported too, so leave those.
-
-`unseen-work` finds the plainest signs of work on a text. In the log of a session
-they belong to the subject, so disable the rule there. The share of files for the
-three rules comes from 242 human documents and 287 by Claude 5, for `padding-noun`
-from 460 and 565.
+`unseen-work` finds the plainest signs of work on a text, such as "an earlier
+version of this section". In the log of a session they belong to the subject, so
+disable the rule there. Its shares in the table come from 242 human documents and
+287 by Claude 5.
 
 ### Phrase tables
 
@@ -419,6 +392,46 @@ On documents credited to Claude that played no part in choosing the words, the
 slots find 45 remarks in 45,610 sentences, where a fixed list found 23. In
 157,764 human sentences they find 26 and the fixed list 29; these did help to
 choose the words.
+
+## Terms
+
+While a model works, it gives names to what it deals with. In the text the name
+stays and the explanation is missing. That is *focus leakage*: the writer's view
+of the moment gets into a text for someone who never had it. `std/terms` looks for
+such names. Enable it with `--enable std/terms`.
+
+| Rule | Reports | Change | Human | Praised | Claude 5 | Claude 5.5 |
+|---|---|---|---|---|---|---|
+| `unexplained-term` | a made-up term the file does not explain: "the minutes ledger", "the refund path" | say what it is, or name the thing itself | 0.7% | 0.9% | 11% | 6.5% |
+| `padding-noun` | an abstract noun after the word that says it all: "the endpoint surface" | write "the endpoints", or say what about them you mean | 0.2% | 0 | 5.3% | 0.8% |
+
+The shares are of 460 human documents, 2,460 pages of praised documentation from
+before November 2022, 565 documents by Claude 5 and 650 by Claude 5.5.
+
+Both rules ask whether anyone else has used the term. The `established` table
+holds 3,041 terms, each from ten or more of 6.8 million Stack Exchange posts on
+software written by 2021. "The attack surface" is in 509 of these posts and passes.
+"The endpoint surface" is in none. Add the terms your readers know:
+
+```toml
+[lint.data]
+established = ["credit gate", "wire contract"]
+```
+
+`unexplained-term` reports "the credit gate" where the file has named neither a
+credit gate nor any gate before. It looks at 32 nouns, among them "gate", "path",
+"layer" and "contract". A sentence that says what the thing is passes, and so does
+a term that links to a page. The rule can't see a term that comes with "a" and no
+explanation, or one built on another noun.
+
+`padding-noun` reports the other kind of made-up term, where nothing is hidden. "The
+endpoint surface" is the endpoints, and a reader looks for more behind it. The
+`padding` table holds "surface", "story" and "posture". A surface you can touch is
+reported too, so leave those.
+
+A noun that names a kind of thing helps the reader. Maintainers of documentation
+add such nouns: [Docker](https://github.com/docker/docs/commit/113d8e7a67) turned
+"the join pulls several images" into "the join command pulls several images".
 
 ## Document
 
