@@ -287,7 +287,9 @@ repository. The rules were written on other documents.
 | `joined-semicolon` | a semicolon, above 5 per 1,000 words | make two sentences, or write how the two connect | 1.9% | 56% |
 | `bracketed-remark` | a remark of three words or more in brackets, above 11.5 per 1,000 words | cut it, or give it a sentence of its own | 5.1% | 31% |
 | `absolute-word` | a word of the `absolutes` table: "every", "never", "nothing", "exactly", above 4.5 per 1,000 words | keep it only where an exception would matter | 6.1% | 74% |
-| `stock-image` | an image of the `images` table: "load-bearing", "lives in", "the gate", above 0.5 per 1,000 words and in two places | the plain form it names | 0.5% | 26% |
+| `stock-image` | an image of the `images` table: "load-bearing", "lives in", "the gate", above 0.5 per 1,000 words and in two places | say what it stands for here, or use the plain form | 0.5% | 26% |
+| `unexplained-term` | a made-up term the file does not explain: "the minutes ledger", "the credit gate" | say what it is, or name the thing itself | 0 | 9.8% |
+| `unseen-work` | a remark on the work on the text: "an earlier version of this section", "checked in this session" | say what holds now | 0 | 1.4% |
 | `stacked-negation` | two negations in one sentence, above 3.5 per 1,000 words | say what does happen, or split them | 1.4% | 23% |
 | `denied-alternative` | ", not Y" or ", never Y", above 1.5 per 1,000 words | keep what holds and drop the rest, unless a reader would expect it | 2.8% | 46% |
 | `announced-claim` | a phrase of the `remarks` table: "the honest answer", "to be clear", "worth stating" | cut the remark and state the claim | 0 | 6.9% |
@@ -306,7 +308,7 @@ repository. The rules were written on other documents.
 | `link-text` | "here", "read more" as link text | name the target | 9.8% | 0 |
 | `chat-residue` | "Here's the updated README" | delete it | 0 | 0 |
 
-The first fifteen rules find passages a reader has to unpack, which is how
+The first seventeen rules find passages a reader has to unpack, which is how
 current models write badly. The other ten find empty words. Models rarely write "in
 order to" today and people do, so a list of plain-language phrases alone would
 pass most AI text.
@@ -341,9 +343,37 @@ disable `long-paragraph` and `long-sentence` there. `bare-comparison`,
 `unnamed-source` and `praise-word` ask for a fact that only someone who knows
 it can supply, so leave the finding open when nobody does.
 
+### Unexplained terms
+
+While a model works, it gives names to what it deals with. In the text the name
+stays and the explanation is missing. That is *focus leakage*: the writer's view
+of the moment gets into a text for someone who never had it. Two rules look for
+it.
+
+`unexplained-term` reports "the credit gate" where the file has named neither a
+credit gate nor any gate before. It looks at 22 nouns that models build such
+terms with and people rarely do, among them "gate", "ledger", "contract", "floor"
+and "surface". A sentence that says what the thing is passes, and so do terms in
+the `established` table, such as "the attack surface". Add those your readers
+know:
+
+```toml
+[lint.data]
+established = ["credit gate", "wire contract"]
+```
+
+Of 26 findings that played no part in writing the rule, 17 were terms a reader of
+the file alone can't resolve. The others were clear from their words, such as "the
+free-tier ceiling". The rule can't see a term that comes with "a" and no
+explanation, or one built on another noun.
+
+`unseen-work` finds the plainest signs of work on a text. In the log of a session
+they belong to the subject, so disable the rule there. The share of files for both
+rules comes from 242 human documents and 287 by Claude 5.
+
 ### Phrase tables
 
-Eight rules read their phrases from tables. Except in `images`, an entry can hold
+Ten rules read their phrases from tables. Except in `images`, an entry can hold
 [slots](query.md#phrases):
 
 | Rule | Table | Slots | An entry |
@@ -355,6 +385,8 @@ Eight rules read their phrases from tables. Except in `images`, an entry can hol
 | `ease-word` | `ease` | `able`, `easily`, `simply`, `step` | `you {able} {easily}` |
 | `absolute-word` | `absolutes` | | `every` |
 | `stock-image` | `images` | | `load-bearing: needed` |
+| `unexplained-term` | `abstract`, `settled`, `established` | `be`, `article`, `plain` in `settled` | `the {plain} {abstract}` |
+| `unseen-work` | `unseen-work` | `past`, `draft`, `text`, `once`, `worded`, `done` | `{past} {draft} of this {text}` |
 | `unnamed-source` | `unnamed` | `lead`, `some`, `experts`, `assert`, `advise` | `{lead} {experts} {assert}` |
 
 One word in a slot covers every phrase built on it. With "sobering" among the

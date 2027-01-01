@@ -47,6 +47,23 @@ data:
   experts: [studies, research, experts, critics, observers, analysts, researchers]
   assert: [show, shows, have shown, has shown, suggest, suggests, have suggested, has suggested, agree, say, indicate, indicates, believe, argue, prove, proves, have proven, has proven, found, have found, has found, find, finds]
   advise: [suggest, suggests, recommend, recommends, dictate, dictates]
+  # "the minutes ledger": nouns that models make terms with and people rarely do.
+  # A sentence with an entry of `settled` explains the term or uses plain words.
+  abstract: [ceiling, ceilings, contract, contracts, envelope, envelopes, floor, floors, gate, gates, guard, guards, harness, harnesses, invariant, invariants, lane, lanes, ledger, ledgers, oracle, oracles, posture, probe, probes, rail, rails, receipt, receipts, rung, rungs, seam, seams, surface, surfaces, sweep, sweeps, tier, tiers, trap, traps, verdict, verdicts]
+  settled: ["{be} the ... {abstract}", "the {plain} {abstract}", "{abstract}, {article}", "{abstract} {be} {article}", "{abstract} means"]
+  be: [is, are, was, were, as, be, called, named]
+  article: [a, an, the, which, where, meaning, "i.e."]
+  plain: [same, other, first, last, second, third, next, whole, only, new, old, current, existing, following, previous, entire, main, single, right, left, given, actual, original, final, full, lower, upper, top, bottom, real, correct, wrong, default, usual, latest, newest, oldest, highest, lowest, resulting, remaining, relevant]
+  # Terms people used before 2022, each in two projects or more.
+  established: [abstract contract, api contract, api surface, attack surface, auth guard, boarding gate, decentralized oracle, design contract, escrow contract, evm contract, external oracle, feature gate, free tier, function contract, helper contract, import guard, install contract, interface contract, management contract, message envelope, mutex guard, paid tier, parameter sweep, price oracle, provider contract, proxy contract, public contract, quality gate, registration contract, rental contract, security posture, service contract, smart contract, stack guard, storage contract, test harness, test oracle, token contract, type guard, upgradeable contract, verification contract]
+  # The work on a text, which its reader did not see.
+  unseen-work: ["{past} {draft} of this {text}", "{past} {draft}s of this {text}", "this {text} {once} {worded}", "in this session", "{done} this session", "my first pass", "after the first draft", "in an earlier draft", "earlier in this conversation", "as you asked"]
+  done: [added, built, changed, checked, confirmed, created, done, found, fixed, hit, landed, measured, merged, opened, read, run, shipped, tested, used, verified, written]
+  past: [earlier, previous, prior, first, original, initial, old, older]
+  draft: [draft, version, wording, revision, pass, attempt, round]
+  text: [document, doc, section, page, file, note, spec, plan, guide, report, paragraph, table, list, readme, runbook, proposal]
+  once: [once, previously, originally, used to, first]
+  worded: [say, said, claim, claimed, state, stated, list, listed, describe, described, recommend, recommended, give, gave, call, called, read]
   # Words, read one row at a time.
   images: {a dial: a setting, a gate: a check, a seam: a boundary, bake in: include, baked in: built in, baked into: built into, bakes in: includes, belt and braces: a second safeguard, belt and suspenders: a second safeguard, belt-and-braces: a second safeguard, belt-and-suspenders: a second safeguard, bites: causes trouble, blast radius: what it can affect, buys nothing: has no effect, buys us: gives us, buys you: gives you, carries its weight: is worth having, carry its weight: be worth having, drift apart: stop matching, drift from: stop matching, drifts: stops matching, earn its place: be needed, earn their keep: are worth having, earn their place: are needed, earned its place: is needed, earns its keep: is worth having, earns its place: is needed, fall out of: follow from, falls out of: follows from, footgun: easy mistake, footguns: easy mistakes, gated behind: only with, gated by: allowed by, gated on: waiting for, guardrail: limit, guardrails: limits, in lockstep: together, knob: setting, knobs: settings, land at: go to, land in: go into, land on: go to, landed as: arrived as, landed at: went to, landed in: went into, landed on: went to, landed with: came with, lands as: arrives as, lands at: goes to, lands in: goes into, lands on: goes to, lands with: comes with, lean on: rely on, leaned on: relied on, leaning on: relying on, leans on: relies on, lever: setting, levers: settings, live alongside: are alongside, live behind: are behind, live beside: are beside, live in: are in, live inside: are inside, live next to: are next to, live outside: are outside, live under: are under, lives alongside: is alongside, lives at: is at, lives behind: is behind, lives beside: is beside, lives in: is in, lives inside: is inside, lives next to: is next to, lives outside: is outside, lives under: is under, load-bearing: needed, loudly: with an error, paper over: hide, papering over: hiding, papers over: hides, pays for itself: is worth it, plumbing: supporting code, pulls its weight: is worth having, quietly: without a message, ride on: depend on, rides on: depends on, sharp edge: problem, sharp edges: problems, sit above: are above, sit alongside: are alongside, sit at: are at, sit behind: are behind, sit below: are below, sit beside: are beside, sit between: are between, sit in: are in, sit inside: are inside, sit next to: are next to, sit on: are on, sit on top of: are on top of, sit outside: are outside, sit under: are under, sits above: is above, sits alongside: is alongside, sits at: is at, sits behind: is behind, sits below: is below, sits beside: is beside, sits between: is between, sits in: is in, sits inside: is inside, sits next to: is next to, sits on: is on, sits on top of: is on top of, sits outside: is outside, sits under: is under, the backbone of: the main part of, the ceiling: the maximum, the dial: the setting, the floor: the minimum, the gate: the check, the seam: the boundary, the seams: the boundaries, the spine of: the main part of, wire up: connect, wired into: connected to, wired to: connected to, wired up: connected, wires up: connects}
   wordy: {in order to: to, due to the fact that: because, in the event that: if, in spite of the fact that: although, despite the fact that: although, at this point in time: now, at the present time: now, for the purpose of: for, for the purposes of: for, with regard to: about, with regards to: about, in regard to: about, in regards to: about, with the exception of: except, prior to: before, subsequent to: after, a large number of: many, a small number of: a few, the majority of: most, has the ability to: can, have the ability to: can, has the capability to: can, is able to: can, are able to: can, on a daily basis: daily, on a weekly basis: weekly, on a monthly basis: monthly, on a regular basis: regularly, in close proximity to: near, make use of: use, makes use of: uses, making use of: using, by means of: by, each and every: every, first and foremost: first, in most cases: usually, a number of: several, a variety of: many, a wide variety of: many, a wide range of: many, a broad range of: many, a wide array of: many, a multitude of: many, a plethora of: many, a myriad of: many, numerous: many, take into consideration: consider, until such time as: until, in light of the fact that: because}
@@ -372,7 +389,7 @@ writer did not choose, and readers of essays quote these sentences often.
 ```sq
 (define (imaged) (sentence :prose (phrase "images")))
 (rule stock-image
-  :message "\"{?w}\" is an image, a habit in this file ({@r.1} per 1,000 words); write it plainly, as in \"{?plain}\""
+  :message "\"{?w}\" is an image, a habit in this file ({@r.1} per 1,000 words); say what it stands for here, or write \"{?plain}\""
   :at @m
   (row :table "images" :key ?w :value ?plain)
   (file :prosewords (>= $min-words) :prosewords ?words (sentence :prose (word ?w) @m)) @f
@@ -395,6 +412,92 @@ This check is load-bearing.
 
 ```md min-words=0 min-places=1 max=0
 The lock file is in the cache folder. The build needs this check.
+```
+
+## unexplained-term
+
+A made-up term that the file never explains: "the minutes ledger", "the credit
+gate". The writer knew what it stood for and left that out. The rule reports the
+first "the X gate" in a file that has named neither the term nor its noun before,
+headings, tables and code included.
+
+`abstract` lists the nouns. `established` in `[lint.data]` adds the terms your
+readers know.
+
+```sq
+(rule unexplained-term
+  :message "the file does not explain \"the {?term}\"; say what it is, or name the thing itself"
+  :at @s
+  (row :table "abstract" :value ?noun)
+  (file :prosewords (>= $min-words)
+    (sentence :words (> 5)
+      :prose #"(?:^|[^(\w])[Tt]he (?<term>[a-z]+(?:-[a-z]+)* (?<noun>[a-z]+))(?:[.,;!?]|$| (?:has|have|had|can|cannot|could|will|would|does|do|did|must|should|may|might|but|so|then|never|also|still|already|itself|if|when|because|before|after|while|once|unless|until|and|or|to|on|at|with|by|for)\b)"
+      :prose (new ?term "established") :prose (new ?noun) :prose (not (phrase "settled"))) @s))
+```
+
+### Matches
+
+```md min-words=0
+Deliveries, picks and the record workspace all ask the credit gate.
+```
+
+```md min-words=0
+Calls with a subscription do not use the paid ledger and need no estimate.
+```
+
+### Passes
+
+```md min-words=0
+A credit gate blocks orders above the limit. Deliveries and picks ask the credit gate.
+```
+
+```md min-words=0
+Deliveries and picks ask the credit gate, which blocks orders above the limit.
+```
+
+```md min-words=0
+The existing byte-for-byte tests are the regression oracle.
+```
+
+```md min-words=0
+Orders run through the validation gate in `scripts/validate.mjs` before they ship.
+```
+
+```md min-words=0
+Deploy the token with your own key before you call the smart contract.
+```
+
+## unseen-work
+
+A sentence about the work on the text: "an earlier version of this section said",
+"checked in this session". The reader has only the text in front of them. Say
+what holds now, and keep the history in the commit or the changelog.
+
+```sq
+(rule unseen-work
+  :message "this is about the work on the text, which its reader did not see; say what holds now"
+  :at @m
+  (file :prosewords (>= $min-words) (sentence :prose (phrase "unseen-work") @m)))
+```
+
+### Matches
+
+```md min-words=0
+State the bound precisely, because an earlier version of this section did not.
+```
+
+```md min-words=0
+Both services list no projects, checked in this session.
+```
+
+### Passes
+
+```md min-words=0
+The earlier version of the parser read the whole file.
+```
+
+```md min-words=0
+The method returns the date this session will expire.
 ```
 
 ## packed-item
