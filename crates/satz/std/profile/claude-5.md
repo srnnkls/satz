@@ -27,6 +27,9 @@ lint:
     - unmet-noun
     - verdict-opener
     - what-cleft
+    # std/terms
+    - coined-terms
+    - padding-noun
     # std/document
     - bare-section
     - split-heading

@@ -24,6 +24,8 @@ lint:
     - unmet-noun
     # std/prose
     - abstract-verb
+    # std/terms
+    - padding-noun
     # std/document
     - bare-section
     - split-heading

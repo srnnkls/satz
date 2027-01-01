@@ -32,7 +32,7 @@ turns rules off and `enable` turns opt-in ones on.
 | `std/prose-semantic`, off by default | `exemplar-echo`, `recap-echo` | `threshold` per rule, `exemplars` table |
 | `std/cohesion`, off by default | see [Cohesion](#cohesion) | `min-words` (300), a threshold per rule |
 | `std/clarity`, off by default | see [Clarity](#clarity); defines `packed`, `interrupted`, `packed-items`, `packed-cells`, `tailed`, `additive`, `bare`, `unnamed`, `hedged`, `eased`, `coloned`, `dashed`, `negated`, `denied`, `announced`, `semicoloned`, `bracketed`, `absolute`, `imaged` | `min-words` (300), a `max` for each rule on length or on a rate, `wordy`, `images` and `praise` tables, [phrase tables](#phrase-tables) |
-| `std/terms`, off by default | `unexplained-term`, `padding-noun` | `min-words` (300), `abstract`, `padding` and `established` tables, [phrase tables](#phrase-tables) |
+| `std/terms`, off by default | `unexplained-term`, `padding-noun`, `coined-terms`; defines `coined` | `min-words` (300), `min-places` (2) and `max` (1) for `coined-terms`, `abstract`, `alone` and `established` tables, [phrase tables](#phrase-tables) |
 | `std/document`, off by default | see [Document](#document) | `min-words` (300), `max` for `bare-section` and `split-heading`, `plain` table |
 | `std/grammar`, off by default | see [Grammar](#grammar); defines `acting`, `consequence`, `absent`, `unmet`, `joined`, `unchanging` | `min-words` (300), `min-places` (2), a `max` for each habit, `act`, `person`, `det`, `takes`, `unchanging` and `familiar` tables |
 | `std/typeset`, off by default | see [Typeset](#typeset) | `caps-words` table |
@@ -353,7 +353,7 @@ disable the rule there. Its shares in the table come from 242 human documents an
 
 ### Phrase tables
 
-Eleven rules read their phrases from tables. Except in `images`, an entry can hold
+Twelve rules read their phrases from tables. Except in `images`, an entry can hold
 [slots](query.md#phrases):
 
 | Rule | Table | Slots | An entry |
@@ -366,7 +366,7 @@ Eleven rules read their phrases from tables. Except in `images`, an entry can ho
 | `absolute-word` | `absolutes` | | `every` |
 | `stock-image` | `images` | | `load-bearing: needed` |
 | `unexplained-term` | `abstract`, `settled`, `established` | `be`, `article`, `plain` in `settled` | `the {plain} {abstract}` |
-| `padding-noun` | `padding`, `full`, `established` | `plain`, `adjective` in `full` | `surface` |
+| `padding-noun`, `coined-terms` | `abstract`, `verbal`, `established` | | `claims to` |
 | `unseen-work` | `unseen-work` | `past`, `draft`, `text`, `once`, `worded`, `done` | `{past} {draft} of this {text}` |
 | `unnamed-source` | `unnamed` | `lead`, `some`, `experts`, `assert`, `advise` | `{lead} {experts} {assert}` |
 
@@ -402,13 +402,16 @@ such names. Enable it with `--enable std/terms`.
 
 | Rule | Reports | Change | Human | Praised | Claude 5 | Claude 5.5 |
 |---|---|---|---|---|---|---|
-| `unexplained-term` | a made-up term the file does not explain: "the minutes ledger", "the refund path" | say what it is, or name the thing itself | 0.7% | 0.9% | 11% | 6.5% |
-| `padding-noun` | an abstract noun after the word that says it all: "the endpoint surface" | write "the endpoints", or say what about them you mean | 0.2% | 0 | 5.3% | 0.8% |
+| `unexplained-term` | a made-up term the file does not explain: "the credit gate" | say what it is, or name the thing itself | 0.7% | 0.4% | 6.5% | 3.1% |
+| `padding-noun` | an abstract noun after a word that does without it: "the endpoint surface" | write "the endpoints", or say what you mean by "surface" | 1.5% | 3.2% | 26% | 14% |
+| `coined-terms` | two or more terms that only this file uses, above 1 per 1,000 words | name the things themselves | 0.7% | 0.4% | 23% | 7.4% |
 
 The shares are of 460 human documents, 2,460 pages of praised documentation from
-before November 2022, 565 documents by Claude 5 and 650 by Claude 5.5.
+before November 2022, 565 documents by Claude 5 and 650 by Claude 5.5. 35% of the
+documents by Claude 5 and 2.4% of the human ones have at least one finding.
 
-Both rules ask whether anyone else has used the term. The `established` table
+All three rules look at 34 nouns, among them "gate", "path", "layer", "surface" and
+"contract", and ask whether anyone else has used the term. The `established` table
 holds 3,041 terms, each from ten or more of 6.8 million Stack Exchange posts on
 software written by 2021. "The attack surface" is in 509 of these posts and passes.
 "The endpoint surface" is in none. Add the terms your readers know:
@@ -418,20 +421,34 @@ software written by 2021. "The attack surface" is in 509 of these posts and pass
 established = ["credit gate", "wire contract"]
 ```
 
-`unexplained-term` reports "the credit gate" where the file has named neither a
-credit gate nor any gate before. It looks at 32 nouns, among them "gate", "path",
-"layer" and "contract". A sentence that says what the thing is passes, and so does
-a term that links to a page. The rule can't see a term that comes with "a" and no
-explanation, or one built on another noun.
+The word before the noun decides between the first two rules. Editors of
+documentation made the same choice. In the histories of 40 projects they cut the
+noun more often after a word that stands alone in other texts. The shares are of
+passages where an editor cut some noun:
 
-`padding-noun` reports the other kind of made-up term, where nothing is hidden. "The
-endpoint surface" is the endpoints, and a reader looks for more behind it. The
-`padding` table holds "surface", "story" and "posture". A surface you can touch is
+| Share of nouns cut | The pair is in 100 posts or more | The pair is in none |
+|---|---|---|
+| The word almost never stands alone ("default value") | 19% | 34% |
+| The word mostly stands alone ("endpoint surface") | 48% | 66% |
+
+So `padding-noun` reports "the endpoint surface" and offers "the endpoint" or its
+plural. Sometimes the sentence loses something without the noun. A wake budget is
+not a wake, and then the text has to say what the budget is. `unexplained-term`
+reports "the credit gate", where "the credit" would say something else. It passes a
+term that the file explains, and one built on a noun that came up before.
+
+Neither rule reports a term that links to a page. A real path, route or surface is
 reported too, so leave those.
 
-A noun that names a kind of thing helps the reader. Maintainers of documentation
-add such nouns: [Docker](https://github.com/docker/docs/commit/113d8e7a67) turned
-"the join pulls several images" into "the join command pulls several images".
+`coined-terms` looks at the whole file and lists the terms, whether the file
+explains them or not. One is easy to live with. In number they make a language that
+the reader has to learn first.
+
+The same histories show where a noun is missing. Editors add one after a word that
+can't stand alone, most of all after a name in code:
+[Docker](https://github.com/docker/docs/commit/113d8e7a67) turned "the `join` pulls
+several images" into "the `join` command pulls several images". No rule looks for
+this, since most names without a noun are clear, as in "a `TypeError` is raised".
 
 ## Document
 
@@ -714,8 +731,8 @@ enable = ["std/profile/claude-5.5"]
 
 | Profile | Models | Rules |
 |---|---|---|
-| `std/profile/claude-5` | Opus 5, Sonnet 5, Fable 5 and 5.1 | 28 |
-| `std/profile/claude-5.5` | Opus 5.5 and 5.6, Sonnet 5.5, Haiku 5.5, Fable 5.2 | 23 |
+| `std/profile/claude-5` | Opus 5, Sonnet 5, Fable 5 and 5.1 | 30 |
+| `std/profile/claude-5.5` | Opus 5.5 and 5.6, Sonnet 5.5, Haiku 5.5, Fable 5.2 | 24 |
 | `std/profile/gemini` | Gemini, mostly as Jules | 8 |
 
 Each rule in a profile reports at least 10% of the documents credited to these
