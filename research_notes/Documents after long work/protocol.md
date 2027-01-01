@@ -1,6 +1,6 @@
 # Does long work make documents harder to follow?
 
-Written on 2027-01-02, before the first session.
+Written on 2027-01-01 (UTC), before the first session.
 
 ## Question
 
