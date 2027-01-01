@@ -164,7 +164,7 @@ A rule for this was tried and dropped. It would report 4% of human documents, 4%
 
 The model has seen no text by a language model. It ranks the pairs in documents by Claude higher than those in human ones: 18% of the pairs by Claude 5 and 17% of those by Claude 5.5 are above the limit that 10% of the praised ones pass. "The endpoint surface" is above 96% of the praised pairs and "the attack surface" above 63%.
 
-The number of such pairs after an article is the same for all, about 40 per 1,000 words. People use other nouns.
+The number of all such pairs after an article is the same for all, about 40 per 1,000 words. Correction: an earlier version concluded that people use other nouns. Pairs that nobody else uses are two to four times as frequent in documents by Claude, [with any noun](../Syntax%20trees%20for%20prose%20rules/notes.md#made-up-compounds-without-a-noun-list), and the 34 nouns cover 15% of the surplus of Claude 5. In texts [from the same brief](../Syntax%20trees%20for%20prose%20rules/notes.md#it-does-not-hold-from-the-same-brief) there is no surplus.
 
 The edits can't say which nouns are padding, since the 34 nouns are rare in them. Another test failed too: whether the same file also uses the first word alone. That holds for 32% of the pairs with "surface" and for 58% of those with "table", so it only shows what a file is about.
 

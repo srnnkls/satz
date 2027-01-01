@@ -149,7 +149,7 @@ A can run as one regex over text with a tag character after each word. On satz's
 
 ## Recommendation
 
-**Do not add a tagger or a parser now.**
+**Do not add a tagger or a parser now.** The [notes on syntax trees](../Syntax%20trees%20for%20prose%20rules/notes.md) take the question up again.
 
 - The three constructions that hold in the pairs need neither, and `std/grammar` ships them for 3 ms per file ([measurements](measurements.md)).
 - Of the rules asked for, verbless sentences and noun stacks are the ones the tagger gets wrong most often in documentation. Verbless sentences were 2.5% against 0% in the pairs, the wrong way round.
