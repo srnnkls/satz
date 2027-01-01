@@ -53,8 +53,9 @@ pub(crate) struct Args {
     /// Rules to disable (comma-separated, repeatable).
     #[arg(long, value_name = "RULE", value_delimiter = ',')]
     disable: Vec<String>,
-    /// Default-off modules or rules to run (comma-separated, repeatable).
-    #[arg(long, value_name = "MODULE|RULE", value_delimiter = ',')]
+    /// Default-off rules, modules or folders of modules to run, and profiles
+    /// to apply (comma-separated, repeatable).
+    #[arg(long, value_name = "NAME", value_delimiter = ',')]
     enable: Vec<String>,
     /// Apply the edits of the rules that found something.
     #[arg(long)]

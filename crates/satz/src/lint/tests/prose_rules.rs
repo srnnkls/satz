@@ -1,7 +1,7 @@
 //! The rules of `std/prose`, `std/prose-semantic`, `std/typeset`,
 //! `std/clarity` and `std/ai-text`.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 use std::time::UNIX_EPOCH;
 
@@ -627,4 +627,34 @@ fn caps_for_emphasis_spare_rfc_keywords_and_acronyms() {
         columns(&plan, "Clients MUST NOT retry an HTTP request.\n"),
         []
     );
+}
+
+/// The std rules with the profile `name` applied.
+fn profile(name: &str) -> Plan {
+    let settings = Settings {
+        enable: [name.to_owned()].into(),
+        ..Settings::default()
+    };
+    let config = Config::new(Vec::new(), Spec::default(), settings).unwrap();
+    Plan::compile(&config).unwrap()
+}
+
+#[test]
+fn std_profiles_apply_the_habits_of_their_models() {
+    let text = "This document outlines a premium cache. It holds keys \u{2014} the store holds values \u{2014} and the loader reads both.\n";
+    let dashes = format!("{text}\n").repeat(40);
+    let reported = |name: &str| -> BTreeSet<String> {
+        findings(&profile(name), &dashes)
+            .iter()
+            .map(|finding| finding.rule().as_str().to_owned())
+            .collect()
+    };
+    let gemini = reported("std/profile/gemini");
+    assert!(gemini.contains("outlined-document"), "{gemini:?}");
+    assert!(gemini.contains("praise-word"), "{gemini:?}");
+    let five = reported("std/profile/claude-5");
+    assert!(!five.contains("outlined-document"), "{five:?}");
+    assert!(!five.contains("praise-word"), "{five:?}");
+    let next = reported("std/profile/claude-5.5");
+    assert!(!next.contains("joined-dash"), "{next:?}");
 }

@@ -1,4 +1,5 @@
-//! Module files, satz's std modules and the layers', read into rule groups.
+//! Module files, satz's std modules and the layers', read into rule groups
+//! and profiles.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::error::Error as _;
@@ -7,6 +8,7 @@ use std::sync::Arc;
 
 use super::header::{Fault, Header};
 use super::module::{Module, Rule};
+use super::profile::Profiles;
 use super::{CompileError, Expect, InlineRule, Layer, RuleId, Spec};
 use crate::frontend::Frontend;
 use crate::markdown::{Frontmatter, Markdown};
@@ -24,18 +26,31 @@ const STD: [(&str, &str); 4] = [
 /// satz's std modules that read prose trees, which only a build with the
 /// `prose` feature parses.
 #[cfg(feature = "prose")]
-const PROSE_STD: [(&str, &str); 8] = [
+const PROSE_STD: [(&str, &str); 12] = [
     ("ai-text", include_str!("../../std/ai-text.md")),
     ("clarity", include_str!("../../std/clarity.md")),
     ("cohesion", include_str!("../../std/cohesion.md")),
     ("document", include_str!("../../std/document.md")),
     ("grammar", include_str!("../../std/grammar.md")),
+    (
+        "profile/claude-5",
+        include_str!("../../std/profile/claude-5.md"),
+    ),
+    (
+        "profile/claude-5.5",
+        include_str!("../../std/profile/claude-5.5.md"),
+    ),
+    (
+        "profile/gemini",
+        include_str!("../../std/profile/gemini.md"),
+    ),
     ("prose", include_str!("../../std/prose.md")),
     (
         "prose-semantic",
         include_str!("../../std/prose-semantic.md"),
     ),
     ("typeset", include_str!("../../std/typeset.md")),
+    ("vendor/gemini", include_str!("../../std/vendor/gemini.md")),
 ];
 #[cfg(not(feature = "prose"))]
 const PROSE_STD: [(&str, &str); 0] = [];
@@ -102,6 +117,7 @@ pub(super) struct Loader<'a> {
     meta_keys: &'a BTreeSet<String>,
     markdown: Markdown,
     loaded: BTreeMap<String, Loaded>,
+    profiles: Profiles,
     loading: BTreeSet<String>,
 }
 
@@ -136,21 +152,24 @@ impl<'a> Loader<'a> {
             meta_keys: &spec.meta_keys,
             markdown: Markdown::new(),
             loaded: BTreeMap::new(),
+            profiles: Profiles::new(),
             loading: BTreeSet::new(),
         })
     }
 
-    /// The rule groups of every module, in module name order.
-    pub(super) fn groups(mut self) -> Result<Vec<Group>, CompileError> {
+    /// The rule groups of every module, in module name order, and the
+    /// profiles.
+    pub(super) fn read_all(mut self) -> Result<(Vec<Group>, Profiles), CompileError> {
         let names: Vec<String> = self.files.keys().cloned().collect();
         for name in &names {
             self.load(name)?;
         }
-        Ok(names
+        let groups = names
             .iter()
             .filter_map(|name| self.loaded.remove(name))
             .flat_map(|loaded| loaded.groups)
-            .collect())
+            .collect();
+        Ok((groups, self.profiles))
     }
 
     fn load(&mut self, name: &str) -> Result<&Loaded, CompileError> {
@@ -188,13 +207,17 @@ impl<'a> Loader<'a> {
             return Err(malformed(problem.node().text.clone()));
         }
         let root = Frontmatter::parse(&file).value.and_then(|head| head.root);
-        let header = Header::read(root.as_ref(), self.meta_keys).map_err(|fault| match fault {
-            Fault::UnknownKey(key) => CompileError::UnknownMetaKey {
-                module: name.to_owned(),
-                key,
-            },
-            Fault::Invalid(message) => malformed(message),
-        })?;
+        let mut header =
+            Header::read(root.as_ref(), self.meta_keys).map_err(|fault| match fault {
+                Fault::UnknownKey(key) => CompileError::UnknownMetaKey {
+                    module: name.to_owned(),
+                    key,
+                },
+                Fault::Invalid(message) => malformed(message),
+            })?;
+        if let Some(profile) = header.profile.take() {
+            self.profiles.insert(name.to_owned(), profile);
+        }
         let (source, blocks) = query_source(&tree);
         let mut samples = samples(&tree);
         let schema = self.schema;

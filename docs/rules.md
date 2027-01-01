@@ -1,7 +1,7 @@
 # Std rules
 
 satz embeds four lint modules whose rules run by default under
-[`satz lint`](lint.md), and six opt-in modules on prose:
+[`satz lint`](lint.md), and these opt-in modules on prose:
 
 - [`std/prose`](#prose) and `std/prose-semantic` on the patterns of LLM prose
 - [`std/cohesion`](#cohesion) on sentences that do not connect
@@ -13,6 +13,9 @@ satz embeds four lint modules whose rules run by default under
   takes as known
 - [`std/typeset`](#typeset) on typesetting conventions
 - [`std/ai-text`](#ai-text), a learned score for wording that reads like AI text
+- [`std/vendor/gemini`](#vendor) on wording that only one vendor's models use
+
+[Profiles](#profiles) turn on the rules for the habits of one model.
 
 `[lint.config.<rule>]` in `satz.toml` sets their params and data,
 `[lint.data]` adds words to their [tables](lint.md#dictionaries), `disable`
@@ -31,6 +34,7 @@ turns rules off and `enable` turns opt-in ones on.
 | `std/document`, off by default | see [Document](#document) | `min-words` (300), `max` for `bare-section` and `split-heading`, `plain` table |
 | `std/grammar`, off by default | see [Grammar](#grammar); defines `acting`, `consequence`, `absent`, `unmet`, `joined`, `unchanging` | `min-words` (300), `min-places` (2), a `max` for each habit, `act`, `person`, `det`, `takes`, `unchanging` and `familiar` tables |
 | `std/typeset`, off by default | see [Typeset](#typeset) | `caps-words` table |
+| `std/vendor/gemini`, off by default | see [Vendor](#vendor) | `min-words` (300), `min-places` (2), a `max` for each habit, `ensured`, `emphatic` and `outlined` tables |
 | `std/ai-text`, off by default | `ai-wording`, `slop` | `min-words` (100; 300 for `slop`), `max` (40), `marks` (11, `slop` only), `weights` table |
 
 Every std rule reports a warning. None edits files. The modules live in the crate's `std/`
@@ -630,3 +634,56 @@ denies, leave it.
 Leave the score alone as well. A model told to lower it swaps words without
 helping the reader. After an edit, check that every number, name and condition is
 still there and that none is new. No other rule should report more than before.
+
+## Vendor
+
+A rule goes by what it finds, since the edit is the same whoever wrote the text.
+`std/vendor` holds the few rules for wording that the models of one vendor use in
+documentation and others hardly do. So far that is Gemini. The columns give the
+share of documents with a finding among 241 by people, 286 by Claude 5 and 106 by
+Gemini, from repositories that did not help to set the limits.
+
+| Rule | Reports | Change | Human | Claude 5 | Gemini |
+|---|---|---|---|---|---|
+| `emphatic-word` | a word of the `emphatic` table: "strictly", "significantly", "critical", above 4 per 1,000 words | cut it, or give the number or the rule behind it | 2% | 0 | 36% |
+| `ensured-result` | "ensure", above 3 per 1,000 words | say what brings the result about | 3% | 0 | 18% |
+| `outlined-document` | "This document outlines", "This guide provides a" | open with what the reader needs first | 2% | 2% | 22% |
+
+## Profiles
+
+A [profile](lint.md#profiles) turns on the rules for the habits of one generation
+of models, at their usual limits:
+
+```toml
+[lint]
+enable = ["std/profile/claude-5.5"]
+```
+
+| Profile | Models | Rules |
+|---|---|---|
+| `std/profile/claude-5` | Opus 5, Sonnet 5, Fable 5 and 5.1 | 28 |
+| `std/profile/claude-5.5` | Opus 5.5 and 5.6, Sonnet 5.5, Haiku 5.5, Fable 5.2 | 23 |
+| `std/profile/gemini` | Gemini, mostly as Jules | 8 |
+
+Each rule in a profile reports at least 10% of the documents credited to these
+models, at three times or more the odds of a human document. This was measured on
+one half of the repositories and confirmed on the other. Rules without a place to
+edit, such as `word-variety` and `ai-wording`, are left out.
+
+Generations differ more than vendors do:
+
+| Rule | Human | Claude 5 | Claude 5.5 | Gemini |
+|---|---|---|---|---|
+| `joined-dash` | 2% | 72% | 8% | 7% |
+| `announced-claim` | 0 | 18% | 2% | 2% |
+| `what-cleft` | 0 | 19% | 3% | 0 |
+| `abstract-verb` | 1% | 9% | 15% | 1% |
+| `joined-semicolon` | 3% | 57% | 50% | 7% |
+| `acting-thing` | 0 | 56% | 56% | 2% |
+| `praise-word` | 14% | 5% | 1% | 34% |
+| `bold-run-in-head` | 33% | 88% | 76% | 93% |
+
+A profile says which habits to look for. It can't tell who wrote a text. The
+profile for Claude 5.5 finds as much in documents by Claude 5, and about a tenth
+of that in human ones. For text of unknown origin, enable
+[std/clarity](#clarity) and [std/grammar](#grammar).

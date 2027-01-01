@@ -1,7 +1,10 @@
-//! A module's frontmatter: its params, data tables and the caller's meta keys.
+//! A module's frontmatter: its params, data tables, the settings of a profile
+//! and the caller's meta keys.
 
 use std::collections::{BTreeMap, BTreeSet};
 
+use super::profile::Profile;
+use super::{RuleConfig, RuleId};
 use crate::markdown::{YamlNode, YamlValue};
 use crate::query::{Table, Value};
 
@@ -16,6 +19,8 @@ pub(super) struct Header {
     pub(super) default_off: bool,
     /// Data tables of every rule in the module.
     pub(super) data: BTreeMap<String, Table>,
+    /// The settings the module applies when enabled, which make it a profile.
+    pub(super) profile: Option<Profile>,
     meta: BTreeMap<String, Meta>,
 }
 
@@ -37,7 +42,8 @@ pub(super) enum Fault {
 
 impl Header {
     /// Reads the YAML document of a module's frontmatter, accepting
-    /// `meta_keys` beyond satz's own `description`, `params` and `data`.
+    /// `meta_keys` beyond satz's own `description`, `default`, `params`,
+    /// `data` and `lint`.
     pub(super) fn read(
         root: Option<&YamlNode>,
         meta_keys: &BTreeSet<String>,
@@ -49,10 +55,12 @@ impl Header {
             None | Some(Yaml::Null) => return Ok(header),
             Some(_) => return Err(Fault::Invalid("frontmatter must be a mapping".to_owned())),
         };
+        let mut off = None;
         for (key, value) in pairs {
             match key {
                 "description" => {}
-                "default" => header.default_off = default_off(&value)?,
+                "default" => off = Some(default_off(&value)?),
+                "lint" => header.profile = Some(profile(value)?),
                 "params" => (header.params, header.rule_params) = params(value)?,
                 "data" => header.data = data(value)?,
                 _ if meta_keys.contains(key) => {
@@ -62,6 +70,12 @@ impl Header {
                 _ => return Err(Fault::UnknownKey(key.to_owned())),
             }
         }
+        if header.profile.is_some() && off == Some(false) {
+            return Err(Fault::Invalid(
+                "a module with lint settings is off by default".to_owned(),
+            ));
+        }
+        header.default_off = off.unwrap_or(header.profile.is_some());
         Ok(header)
     }
 
@@ -158,33 +172,87 @@ fn default_off(value: &Yaml<'_>) -> Result<bool, Fault> {
 fn data(value: Yaml<'_>) -> Result<BTreeMap<String, Table>, Fault> {
     entries(value, "data")?
         .into_iter()
-        .map(|(key, value)| {
-            let rows = |value: Yaml<'_>| {
-                value.text().map(str::to_owned).ok_or_else(|| {
-                    Fault::Invalid(format!(
-                        "data {key}: rows must be strings, numbers or booleans"
-                    ))
-                })
-            };
-            let table = match value {
-                Yaml::Map(pairs) => Table::Map(
-                    pairs
-                        .into_iter()
-                        .map(|(row, value)| Ok((row.to_owned(), rows(value)?)))
-                        .collect::<Result<_, Fault>>()?,
-                ),
-                Yaml::List(items) => {
-                    Table::List(items.into_iter().map(rows).collect::<Result<_, Fault>>()?)
-                }
-                _ => {
-                    return Err(Fault::Invalid(format!(
-                        "data {key} must be a table or a list"
-                    )));
-                }
-            };
-            Ok((key.to_owned(), table))
-        })
+        .map(|(key, value)| Ok((key.to_owned(), table(key, value)?)))
         .collect()
+}
+
+/// The data table `value` holds under `key`.
+fn table(key: &str, value: Yaml<'_>) -> Result<Table, Fault> {
+    let rows = |value: Yaml<'_>| {
+        value.text().map(str::to_owned).ok_or_else(|| {
+            Fault::Invalid(format!(
+                "data {key}: rows must be strings, numbers or booleans"
+            ))
+        })
+    };
+    match value {
+        Yaml::Map(pairs) => pairs
+            .into_iter()
+            .map(|(row, value)| Ok((row.to_owned(), rows(value)?)))
+            .collect::<Result<_, Fault>>()
+            .map(Table::Map),
+        Yaml::List(items) => items
+            .into_iter()
+            .map(rows)
+            .collect::<Result<_, Fault>>()
+            .map(Table::List),
+        _ => Err(Fault::Invalid(format!(
+            "data {key} must be a table or a list"
+        ))),
+    }
+}
+
+/// The settings under `lint`, read as the `[lint]` table of `satz.toml`.
+fn profile(value: Yaml<'_>) -> Result<Profile, Fault> {
+    let mut profile = Profile::default();
+    for (key, value) in entries(value, "lint")? {
+        match key {
+            "enable" => profile.enable = names(&value)?,
+            "config" => {
+                for (rule, value) in entries(value, "lint.config")? {
+                    let id = RuleId::new(rule)
+                        .map_err(|error| Fault::Invalid(format!("lint.config.{rule}: {error}")))?;
+                    profile.config.insert(id, rule_config(rule, value)?);
+                }
+            }
+            "data" => profile.data = data(value)?,
+            _ => {
+                return Err(Fault::Invalid(format!(
+                    "lint takes enable, config and data, not {key}"
+                )));
+            }
+        }
+    }
+    Ok(profile)
+}
+
+fn names(value: &Yaml<'_>) -> Result<Vec<String>, Fault> {
+    let invalid = || Fault::Invalid("lint.enable must be a list of names".to_owned());
+    match value {
+        Yaml::List(items) => items
+            .iter()
+            .map(|item| item.text().map(str::to_owned).ok_or_else(invalid))
+            .collect(),
+        _ => Err(invalid()),
+    }
+}
+
+/// A rule's overrides: a scalar is a param, a mapping or a list a data table.
+fn rule_config(rule: &str, value: Yaml<'_>) -> Result<RuleConfig, Fault> {
+    let mut config = RuleConfig::default();
+    for (key, value) in entries(value, &format!("lint.config.{rule}"))? {
+        if key == "severity" {
+            let severity = value.text().unwrap_or_default().parse().map_err(|_| {
+                Fault::Invalid(format!("lint.config.{rule}.severity is warning or error"))
+            })?;
+            config.severity = Some(severity);
+        } else if let Some(param) = scalar(&value) {
+            config.params.insert(key.to_owned(), param);
+        } else {
+            config.data.insert(key.to_owned(), table(key, value)?);
+        }
+    }
+    Ok(config)
 }
 
 fn meta(key: &str, value: Yaml<'_>) -> Result<Meta, Fault> {

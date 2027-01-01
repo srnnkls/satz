@@ -99,9 +99,9 @@ docs/deploy.md:11:10: warning [outdated-reference] "runbook" is marked outdated;
 ```
 
 - `disable` turns rules off by id; `--disable a,b` adds to it, and repeats.
-- `enable` turns on the rules of a module that is off by default, by module
-  name or rule id; `--enable a,b` adds to it, and `disable` wins. See
-  [Opt-in modules](#opt-in-modules).
+- `enable` turns on rules that are off by default, by rule id, by module or by
+  folder of modules, and applies [profiles](#profiles); `--enable a,b` adds to
+  it, and `disable` wins. See [Opt-in modules](#opt-in-modules).
 - `[lint.config.<id>]` sets `severity` and overrides the rule's params and
   data tables. A scalar is a param, a table or an array is a data table. Each
   is checked against the rule's own: a number param takes a number, and a
@@ -274,7 +274,8 @@ A document keeps a single Usage section.
   the module, and `default: off` for an [opt-in module](#opt-in-modules). A
   param that is a table keyed by rule id sets that rule's params over the
   others, as `rather-than: {max: 0.268}`; a rule id that is also a param of
-  every rule is an error. Any other key is an error, unless the program
+  every rule is an error. A `lint` key makes the module a
+  [profile](#profiles). Any other key is an error, unless the program
   loading the module declares it.
 - Each `## <rule-id>` section explains its rule in prose, defines it in a
   ```` ```sq ```` block, and tests it with ```` ```md ```` examples under
@@ -304,10 +305,41 @@ replacement.
 
 A module with `default: off` in its frontmatter loads with the others, so
 its rule ids are taken and `[lint.config.<id>]` and `disable` resolve them,
-but its rules run only when `enable` names the module or the rule. An
+but its rules run only when `enable` names the module, the rule or a folder
+the module is in: `team` turns on `team/headings` and `team/links`. An
 unknown name is an error that suggests the nearest, and enabling a rule that
 compares texts under the semantic model needs `[lint.semantic]`. `satz lint
 test` runs the examples of every module, opt-in ones included.
+
+### Profiles
+
+A profile is a module that sets up rules of other modules. Its frontmatter has
+a `lint` key, which takes `enable`, `config` and `data` as in `satz.toml`:
+
+```md
+---
+description: How we lint release notes.
+lint:
+  enable: [std/profile/claude-5.5, praise-word]
+  config:
+    joined-and: {max: 3}
+  data:
+    praise: [delightful]
+---
+```
+
+Saved as `.satz/lint/profile/notes.md`, it applies with
+`enable = ["profile/notes"]`. satz brings [profiles for
+models](rules.md#profiles).
+
+- A profile is off until `enable` names it. The name of its folder does not
+  apply it.
+- Your own `[lint]` settings win over a profile's, and a profile's win over those
+  of the profiles it enables.
+- Two profiles can be on together, and every rule that one of them enables runs.
+  If they set a param, a table or a severity of one rule differently, set it
+  yourself, or `satz lint` stops with an error.
+- A profile can hold rules as well. They run when it is enabled.
 
 ### Forms
 

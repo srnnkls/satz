@@ -1297,6 +1297,151 @@ fn default_off_rules_run_only_when_enabled() {
     assert_eq!(off.examples().len(), module.examples().len());
 }
 
+/// `OPT_IN` as `team/opt`, with profiles by name and frontmatter.
+fn profiled(profiles: &[(&str, &str)], settings: Settings) -> Result<Plan, CompileError> {
+    let mut files = vec![module("team/opt.md", OPT_IN)];
+    files.extend(
+        profiles
+            .iter()
+            .map(|(name, lint)| module(&format!("{name}.md"), &format!("---\n{lint}---\n"))),
+    );
+    compile(files, settings)
+}
+
+fn enabling(names: &[&str]) -> Settings {
+    Settings {
+        enable: names.iter().map(|name| (*name).to_owned()).collect(),
+        ..Settings::default()
+    }
+}
+
+const ONE: &str = "lint:\n  enable: [loud]\n  config:\n    loud: {level: 1, severity: error}\n";
+
+#[test]
+fn a_folder_enables_the_modules_below_it() {
+    let plan = profiled(&[], enabling(&["team"])).unwrap();
+    assert_eq!(listed(&run(&plan, LEVELS)).len(), 2);
+    let error = profiled(&[], enabling(&["tea"])).unwrap_err();
+    assert!(
+        matches!(error, CompileError::UnknownEnable { .. }),
+        "{error}"
+    );
+    let plan = profiled(&[("team/one", ONE)], enabling(&["team"])).unwrap();
+    assert!(listed(&run(&plan, LEVELS)).contains(&"loud a.md:3:4: loud 2".to_owned()));
+}
+
+#[test]
+fn a_profile_enables_and_configures_rules_below_the_settings() {
+    let off = profiled(&[("one", ONE)], Settings::default()).unwrap();
+    assert_eq!(listed(&run(&off, LEVELS)), Vec::<String>::new());
+
+    let plan = profiled(&[("one", ONE)], enabling(&["one"])).unwrap();
+    let found = run(&plan, LEVELS);
+    assert_eq!(listed(&found), ["loud a.md:1:3: loud 1"]);
+    assert_eq!(found[0].severity(), Severity::Error);
+
+    let mut own = enabling(&["one"]);
+    let mut config = RuleConfig::default();
+    config.params.insert("level".to_owned(), Value::Number(2.0));
+    own.config.insert(id("loud"), config);
+    let found = run(&profiled(&[("one", ONE)], own).unwrap(), LEVELS);
+    assert_eq!(listed(&found), ["loud a.md:3:4: loud 2"]);
+    assert_eq!(found[0].severity(), Severity::Error);
+
+    let mut disabled = enabling(&["one"]);
+    disabled.disable.insert(id("loud"));
+    let plan = profiled(&[("one", ONE)], disabled).unwrap();
+    assert_eq!(listed(&run(&plan, LEVELS)), Vec::<String>::new());
+}
+
+#[test]
+fn a_profile_overrides_those_it_enables_and_clashes_with_others() {
+    let outer = (
+        "outer",
+        "lint:\n  enable: [one, quiet]\n  config:\n    loud: {level: 2}\n",
+    );
+    let plan = profiled(&[("one", ONE), outer], enabling(&["outer"])).unwrap();
+    assert_eq!(
+        listed(&run(&plan, LEVELS)),
+        ["quiet a.md:1:3: quiet 1", "loud a.md:3:4: loud 2"]
+    );
+
+    let two = ("two", "lint:\n  config:\n    loud: {level: 2}\n");
+    let error = profiled(&[("one", ONE), two], enabling(&["one", "two"])).unwrap_err();
+    assert_eq!(
+        error.to_string(),
+        "profiles \"one\" and \"two\" set level of rule loud differently; set it yourself in [lint.config.loud]"
+    );
+    let same = ("two", "lint:\n  config:\n    loud: {level: 1}\n");
+    assert!(profiled(&[("one", ONE), same], enabling(&["one", "two"])).is_ok());
+    let mut own = enabling(&["one", "two"]);
+    let mut config = RuleConfig::default();
+    config.params.insert("level".to_owned(), Value::Number(2.0));
+    own.config.insert(id("loud"), config);
+    assert!(profiled(&[("one", ONE), two], own).is_ok());
+
+    let ring = [
+        ("a", "lint:\n  enable: [b]\n"),
+        ("b", "lint:\n  enable: [a]\n"),
+    ];
+    let error = profiled(&ring, enabling(&["a"])).unwrap_err();
+    assert_eq!(error, CompileError::ProfileCycle("a".to_owned()));
+}
+
+#[test]
+fn a_profile_adds_to_tables_and_settings_add_after_it() {
+    let words = "---\ndata:\n  words: {}\n---\n\n## word\n\n```sq\n(rule word :message \"{?to}\" (heading :text ?t) @h (row :table words :key ?t :value ?to))\n```\n";
+    let words = words.replace("words: {}", "words: {Zero: nil}");
+    let profile = "---\nlint:\n  data:\n    words: {One: first, Two: second}\n---\n";
+    let mut settings = enabling(&["more"]);
+    settings.data.insert(
+        "words".to_owned(),
+        Table::Map(vec![("Two".to_owned(), "mine".to_owned())]),
+    );
+    let files = vec![module("words.md", &words), module("more.md", profile)];
+    let plan = compile(files, settings).unwrap();
+    assert_eq!(
+        listed(&run(&plan, LEVELS)),
+        ["word a.md:1:3: first", "word a.md:3:4: mine"]
+    );
+}
+
+#[test]
+fn faults_in_a_profile_name_it() {
+    for (lint, message) in [
+        ("lint:\n  enable: [lout]\n", "no module or rule lout"),
+        ("lint:\n  config:\n    lout: {level: 1}\n", "no rule lout"),
+    ] {
+        let error = profiled(&[("one", lint)], Settings::default()).unwrap_err();
+        let CompileError::Profile { module, source } = &error else {
+            panic!("{error}");
+        };
+        assert_eq!(module, "one");
+        assert!(source.to_string().starts_with(message), "{source}");
+    }
+    let lint = "lint:\n  config:\n    loud: {height: 1}\n";
+    let error = profiled(&[("one", lint)], enabling(&["one"])).unwrap_err();
+    assert!(
+        matches!(&error, CompileError::Profile { source, .. } if matches!(**source, CompileError::UnknownSetting { .. })),
+        "{error}"
+    );
+    for (head, message) in [
+        ("default: on\nlint:\n  enable: [loud]\n", "off by default"),
+        ("lint:\n  disable: [loud]\n", "not disable"),
+        ("lint:\n  enable: loud\n", "must be a list"),
+        (
+            "lint:\n  config:\n    loud: {severity: bad}\n",
+            "warning or error",
+        ),
+    ] {
+        let error = profiled(&[("one", head)], Settings::default()).unwrap_err();
+        assert!(
+            matches!(&error, CompileError::Malformed { message: m, .. } if m.contains(message)),
+            "{error}"
+        );
+    }
+}
+
 #[test]
 fn unknown_enable_names_hint_the_nearest() {
     let error = opt_in(&["lout"], &[]).unwrap_err();

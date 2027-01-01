@@ -4,6 +4,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use super::load::{self, Clause, Group, Loader};
+use super::profile::{Joined, Profiles};
 use super::{CompileError, Config, Example, Plan, RuleConfig, RuleId, RuleMeta};
 use crate::query::{ParamKind, Table, TableKind, Value, suggest};
 
@@ -37,11 +38,33 @@ impl Plan {
     /// does not exist or give a value of the wrong type.
     pub fn compile(config: &Config) -> Result<Self, CompileError> {
         let (spec, settings) = (config.spec(), config.settings());
-        let mut groups = Loader::new(config.layers(), spec)?.groups()?;
+        let (mut groups, profiles) = Loader::new(config.layers(), spec)?.read_all()?;
         for rule in &settings.rules {
             groups.push(load::inline(rule, spec)?);
         }
         unique(&groups)?;
+        for (name, profile) in &profiles {
+            known(&groups, &profiles, &profile.enable)
+                .and_then(|()| {
+                    let rules = profile.config.keys();
+                    rules
+                        .map(|rule| position(&groups, rule))
+                        .try_for_each(|at| at.map(drop))
+                })
+                .map_err(|error| error.in_profile(name))?;
+        }
+        known(&groups, &profiles, &settings.enable)?;
+        let joined = Joined::of(&profiles, &settings.enable)?;
+        for (name, data) in &joined.data {
+            for (table, entries) in *data {
+                extend(&mut groups, table, entries).map_err(|error| error.in_profile(name))?;
+            }
+        }
+        for (name, rule, overrides) in joined.config(&settings.config)? {
+            position(&groups, rule)
+                .and_then(|index| groups[index].configure(&overrides))
+                .map_err(|error| error.in_profile(name))?;
+        }
         for (name, table) in &settings.data {
             extend(&mut groups, name, table)?;
         }
@@ -53,22 +76,8 @@ impl Plan {
             position(&groups, id)?;
         }
         let mut disabled = settings.disable.clone();
-        for name in &settings.enable {
-            let known = groups
-                .iter()
-                .any(|g| g.id.as_str() == name || g.module == *name);
-            if !known {
-                let mut names: Vec<&str> = groups.iter().map(|g| g.id.as_str()).collect();
-                names.extend(groups.iter().map(|g| g.module.as_str()));
-                return Err(CompileError::UnknownEnable {
-                    name: name.clone(),
-                    hint: suggest(name, &names),
-                });
-            }
-        }
         for group in &groups {
-            let enabled = settings.enable.contains(group.id.as_str())
-                || settings.enable.contains(&group.module);
+            let enabled = joined.enable.iter().any(|name| group.named(name));
             if group.default_off && !enabled {
                 disabled.insert(group.id.clone());
                 continue;
@@ -124,6 +133,26 @@ fn unique(groups: &[Group]) -> Result<(), CompileError> {
     Ok(())
 }
 
+/// Rejects a name that is no rule, module, folder of modules or profile.
+fn known<'a>(
+    groups: &[Group],
+    profiles: &Profiles,
+    names: impl IntoIterator<Item = &'a String>,
+) -> Result<(), CompileError> {
+    for name in names {
+        if !profiles.contains_key(name) && !groups.iter().any(|group| group.named(name)) {
+            let mut names: Vec<&str> = groups.iter().map(|g| g.id.as_str()).collect();
+            names.extend(groups.iter().map(|g| g.module.as_str()));
+            names.extend(profiles.keys().map(String::as_str));
+            return Err(CompileError::UnknownEnable {
+                name: name.clone(),
+                hint: suggest(name, &names),
+            });
+        }
+    }
+    Ok(())
+}
+
 fn position(groups: &[Group], id: &RuleId) -> Result<usize, CompileError> {
     groups.iter().position(|g| &g.id == id).ok_or_else(|| {
         let ids: Vec<&str> = groups.iter().map(|g| g.id.as_str()).collect();
@@ -163,7 +192,26 @@ fn extend(groups: &mut [Group], name: &str, table: &Table) -> Result<(), Compile
     })
 }
 
+impl CompileError {
+    /// The error as one of the profile `module`.
+    fn in_profile(self, module: &str) -> Self {
+        Self::Profile {
+            module: module.to_owned(),
+            source: Box::new(self),
+        }
+    }
+}
+
 impl Group {
+    /// Whether `name` is the rule, its module or a folder the module is in.
+    fn named(&self, name: &str) -> bool {
+        self.id.as_str() == name
+            || self
+                .module
+                .strip_prefix(name)
+                .is_some_and(|rest| rest.is_empty() || rest.starts_with('/'))
+    }
+
     fn meta(&self) -> RuleMeta {
         RuleMeta {
             id: self.id.clone(),

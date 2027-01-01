@@ -4,13 +4,15 @@
 //! A module is a Markdown file: its frontmatter sets `params` and `data`
 //! for its rules, its `sq` code blocks hold `(rule …)`, `(define …)` and
 //! `(import …)` forms, and `md` code blocks under a rule's `### Matches` or
-//! `### Passes` heading are the rule's examples. satz's std modules are
+//! `### Passes` heading are the rule's examples. A module whose frontmatter
+//! has a `lint` key is a profile: settings that apply once enabled. satz's std modules are
 //! `std/duplicates`, `std/similarity`, `std/structure` and `std/links`.
 
 mod compile;
 mod header;
 mod load;
 pub(crate) mod module;
+mod profile;
 mod run;
 
 use std::borrow::Borrow;
@@ -482,8 +484,9 @@ pub struct Settings {
     pub data: BTreeMap<String, Table>,
     /// Disabled rules.
     pub disable: BTreeSet<RuleId>,
-    /// Module names and rule ids of default-off modules to run; `disable`
-    /// wins over it.
+    /// Default-off rules to run, by id, module or folder of modules, and
+    /// profiles to apply; `disable` wins over it, and the other settings win
+    /// over a profile's.
     pub enable: BTreeSet<String>,
     /// The frontmatter key a file disables rules with: one rule id, a
     /// comma-separated list of them, or a YAML list.
@@ -809,6 +812,33 @@ pub enum CompileError {
         name: String,
         /// The nearest module names and rule ids.
         hint: String,
+    },
+    /// A profile names a rule, module, param or table that does not exist, or
+    /// gives a value of the wrong type.
+    #[error("profile {module:?}")]
+    Profile {
+        /// The profile's module.
+        module: String,
+        /// What is wrong.
+        source: Box<CompileError>,
+    },
+    /// A profile enables itself, through others or directly.
+    #[error("profile {0:?} enables itself")]
+    ProfileCycle(String),
+    /// Two enabled profiles set a rule's param, data table or severity
+    /// differently, and the settings do not.
+    #[error(
+        "profiles {first:?} and {second:?} set {key} of rule {rule} differently; set it yourself in [lint.config.{rule}]"
+    )]
+    ProfileClash {
+        /// The rule.
+        rule: RuleId,
+        /// The param, the table or `severity`.
+        key: String,
+        /// One of the profiles.
+        first: String,
+        /// The other.
+        second: String,
     },
     /// An enabled rule compares texts under the semantic model, which the
     /// settings leave off.

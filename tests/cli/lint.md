@@ -191,7 +191,7 @@ satz: other.toml: no such file or directory
 
 ```scrut
 $ : > satz.toml && satz lint test
-199 lint examples passed
+206 lint examples passed
 ```
 
 ## Module layers
@@ -238,7 +238,7 @@ docs/build.md:3:1: warning [no-todo] resolve the TODO
 
 ```scrut
 $ satz lint test
-201 lint examples passed
+208 lint examples passed
 ```
 
 ## Fixes
@@ -357,11 +357,53 @@ satz: no module or rule salinece; did you mean salience?
 [2]
 ```
 
+A profile is a module with a `lint` key. Its settings apply once it is enabled, below those of `satz.toml` and the command line; a folder name enables the rules of the modules in it, and no profile.
+
+```scrut
+$ mkdir -p .satz/lint/team && cat > .satz/lint/team/loud.md <<'EOF'
+> ---
+> lint:
+>   enable: [shout]
+>   config:
+>     shout: {severity: error}
+> ---
+> EOF
+```
+
+```scrut
+$ satz lint optin --enable team/loud
+optin/a.md:1:3: error [shout] shouts
+[1]
+```
+
+```scrut
+$ satz lint optin --enable team/loud,opt --disable shout
+optin/a.md:3:1: warning [salience] states its importance
+```
+
+```scrut
+$ satz lint optin --enable team 2>&1
+satz: no module or rule team; did you mean team/loud?
+[2]
+```
+
+Two profiles that set one key differently are an error until `satz.toml` sets it.
+
+```scrut
+$ printf -- '---\nlint:\n  config:\n    shout: {severity: warning}\n---\n' > .satz/lint/team/calm.md && satz lint optin --enable team/loud,team/calm 2>&1
+satz: profiles "team/calm" and "team/loud" set severity of rule shout differently; set it yourself in [lint.config.shout]
+[2]
+```
+
+```scrut
+$ rm -r .satz/lint/team
+```
+
 `satz lint test` runs the examples of default-off modules too, over prose trees where the rule reads prose (FR-14).
 
 ```scrut
 $ satz lint test
-202 lint examples passed
+209 lint examples passed
 ```
 
 ## Stdin
