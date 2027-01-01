@@ -288,7 +288,8 @@ repository. The rules were written on other documents.
 | `bracketed-remark` | a remark of three words or more in brackets, above 11.5 per 1,000 words | cut it, or give it a sentence of its own | 5.1% | 31% |
 | `absolute-word` | a word of the `absolutes` table: "every", "never", "nothing", "exactly", above 4.5 per 1,000 words | keep it only where an exception would matter | 6.1% | 74% |
 | `stock-image` | an image of the `images` table: "load-bearing", "lives in", "the gate", above 0.5 per 1,000 words and in two places | say what it stands for here, or use the plain form | 0.5% | 26% |
-| `unexplained-term` | a made-up term the file does not explain: "the minutes ledger", "the credit gate" | say what it is, or name the thing itself | 0 | 9.4% |
+| `unexplained-term` | a made-up term the file does not explain: "the minutes ledger", "the credit gate" | say what it is, or name the thing itself | 0 | 8.0% |
+| `padding-noun` | an abstract noun after the word that says it all: "the endpoint surface" | write "the endpoints", or say what about them you mean | 0.2% | 6.7% |
 | `unseen-work` | a remark on the work on the text: "an earlier version of this section", "checked in this session" | say what holds now | 0 | 1.4% |
 | `stacked-negation` | two negations in one sentence, above 3.5 per 1,000 words | say what does happen, or split them | 1.4% | 23% |
 | `denied-alternative` | ", not Y" or ", never Y", above 1.5 per 1,000 words | keep what holds and drop the rest, unless a reader would expect it | 2.8% | 46% |
@@ -308,7 +309,7 @@ repository. The rules were written on other documents.
 | `link-text` | "here", "read more" as link text | name the target | 9.8% | 0 |
 | `chat-residue` | "Here's the updated README" | delete it | 0 | 0 |
 
-The first seventeen rules find passages a reader has to unpack, which is how
+The first eighteen rules find passages a reader has to unpack, which is how
 current models write badly. The other ten find empty words. Models rarely write "in
 order to" today and people do, so a list of plain-language phrases alone would
 pass most AI text.
@@ -351,9 +352,9 @@ of the moment gets into a text for someone who never had it. Two rules look for
 it.
 
 `unexplained-term` reports "the credit gate" where the file has named neither a
-credit gate nor any gate before. It looks at 22 nouns that models build such
-terms with and people rarely do, among them "gate", "ledger", "contract", "floor"
-and "surface". A sentence that says what the thing is passes, and so do terms in
+credit gate nor any gate before. It looks at 20 nouns that models build such
+terms with and people rarely do, among them "gate", "ledger", "contract" and
+"floor". A sentence that says what the thing is passes, and so do terms in
 the `established` table, such as "the attack surface". Add those your readers
 know:
 
@@ -367,13 +368,19 @@ unclear or needlessly abstract. Some can be worked out, such as "the free-tier
 ceiling", and "limit" would still say it better. The rule can't see a term that comes with "a" and no
 explanation, or one built on another noun.
 
+`padding-noun` reports the other kind of made-up term, where nothing is hidden. "The
+endpoint surface" is the endpoints, and a reader looks for more behind it. The
+`padding` table holds four nouns so far: "surface", "machinery", "posture" and
+"story". A surface you can touch or see is reported too, so leave those.
+
 `unseen-work` finds the plainest signs of work on a text. In the log of a session
-they belong to the subject, so disable the rule there. The share of files for both
-rules comes from 242 human documents and 287 by Claude 5.
+they belong to the subject, so disable the rule there. The share of files for the
+three rules comes from 242 human documents and 287 by Claude 5, for `padding-noun`
+from 460 and 565.
 
 ### Phrase tables
 
-Ten rules read their phrases from tables. Except in `images`, an entry can hold
+Eleven rules read their phrases from tables. Except in `images`, an entry can hold
 [slots](query.md#phrases):
 
 | Rule | Table | Slots | An entry |
@@ -386,6 +393,7 @@ Ten rules read their phrases from tables. Except in `images`, an entry can hold
 | `absolute-word` | `absolutes` | | `every` |
 | `stock-image` | `images` | | `load-bearing: needed` |
 | `unexplained-term` | `abstract`, `settled`, `established` | `be`, `article`, `plain` in `settled` | `the {plain} {abstract}` |
+| `padding-noun` | `padding`, `full`, `established` | `plain`, `adjective` in `full` | `surface` |
 | `unseen-work` | `unseen-work` | `past`, `draft`, `text`, `once`, `worded`, `done` | `{past} {draft} of this {text}` |
 | `unnamed-source` | `unnamed` | `lead`, `some`, `experts`, `assert`, `advise` | `{lead} {experts} {assert}` |
 

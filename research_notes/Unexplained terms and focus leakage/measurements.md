@@ -27,7 +27,7 @@ The rule looks for the first "the X gate" in a file that has used neither "X gat
 
 | Files with a finding, both halves | Human | Praised | Claude 4.x | Claude 5 | Claude 5.5 | Gemini | Codex |
 |---|---|---|---|---|---|---|---|
-| `unexplained-term` | 0 / 0 | 0.2% | 4.9 / 5.3% | 4.7 / 9.4% | 3.5 / 2.4% | 0.8 / 0% | 6.7 / 13.3% |
+| `unexplained-term` | 0 / 0 | 0.2% | 4.2 / 4.5% | 4.0 / 8.0% | 3.5 / 2.4% | 0 / 0 | 6.7 / 13.3% |
 | `unseen-work` | 0 / 0 | 0.4% | 1.6 / 0% | 3.2 / 1.4% | 0.6 / 1.2% | 0 / 0 | 6.7 / 0% |
 
 The findings were read in five rounds, and each of the first four changed the rule. In the last round, with findings that had not been read before, a person called about 24 of 26 unclear or needlessly abstract. The model that wrote the rule had counted 17 from excerpts. With the full sentences it counted 9 as unclear and 5 as arguable, since it passed every term it could work out from the context. Two of the 26 had code between the words and one took a verb for a noun; the rule now skips all three.
@@ -35,6 +35,27 @@ The findings were read in five rounds, and each of the first four changed the ru
 Essay readers quoted 15.2% of the sentences with such a term as bad, against 11.4% of others of their length. With 99 sentences that can be chance.
 
 Neither rule is in a [profile](../../docs/rules.md#profiles), since a profile takes rules that report at least 10% of the documents.
+
+## padding-noun
+
+"The endpoint surface" says no more than "the endpoints". The rule reports the first use of each pair of a word and a noun from the `padding` table. Adjectives before the noun and terms from the `established` table are left out. Share of files with a finding, by noun:
+
+| | Human | Praised | Claude 4.x | Claude 5 | Claude 5.5 |
+|---|---|---|---|---|---|
+| surface | 0 | 0 | 2.9% | 4.6% | 0.8% |
+| machinery | 0 | 0.5% | 0.5% | 1.1% | 0.3% |
+| posture | 0 | 0 | 0.2% | 0.5% | 0 |
+| story | 0.2% | 0.2% | 1.1% | 0.5% | 0.2% |
+| path | 0.4% | 1.1% | 8.9% | 13.6% | 6.0% |
+| layer | 0.9% | 0.6% | 2.9% | 3.9% | 1.2% |
+| flow | 0.2% | 0.2% | 1.3% | 2.7% | 1.2% |
+| loop | 0.4% | 1.1% | 2.4% | 2.5% | 1.7% |
+| side | 0.2% | 0.7% | 1.4% | 2.3% | 1.5% |
+| half | 0 | 0.1% | 0.4% | 2.3% | 0.3% |
+| boundary | 0 | 0.5% | 5.1% | 4.1% | 1.7% |
+| shape | 0 | 0.2% | 1.8% | 3.5% | 1.1% |
+
+The first four nouns are in the table of the rule. Whether the others belong there depends on how a person judges a sample of their findings.
 
 ## Other signs of the writer's work
 

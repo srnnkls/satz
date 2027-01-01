@@ -49,13 +49,18 @@ data:
   advise: [suggest, suggests, recommend, recommends, dictate, dictates]
   # "the minutes ledger": nouns that models make terms with and people rarely do.
   # A sentence with an entry of `settled` explains the term or uses plain words.
-  abstract: [ceiling, ceilings, contract, contracts, envelope, envelopes, floor, floors, gate, gates, guard, guards, harness, harnesses, invariant, invariants, lane, lanes, ledger, ledgers, oracle, oracles, posture, probe, probes, rail, rails, receipt, receipts, rung, rungs, seam, seams, surface, surfaces, sweep, sweeps, tier, tiers, trap, traps, verdict, verdicts]
-  settled: ["{be} the ... {abstract}", "the {plain} {abstract}", "{abstract}, {article}", "{abstract} {be} {article}", "{abstract} means", "that the * surfaces"]
+  abstract: [ceiling, ceilings, contract, contracts, envelope, envelopes, floor, floors, gate, gates, guard, guards, harness, harnesses, invariant, invariants, lane, lanes, ledger, ledgers, oracle, oracles, probe, probes, rail, rails, receipt, receipts, rung, rungs, seam, seams, sweep, sweeps, tier, tiers, trap, traps, verdict, verdicts]
+  settled: ["{be} the ... {abstract}", "the {plain} {abstract}", "{abstract}, {article}", "{abstract} {be} {article}", "{abstract} means"]
   be: [is, are, was, were, as, be, called, named]
   article: [a, an, the, which, where, meaning, "i.e."]
-  plain: [same, other, first, last, second, third, next, whole, only, new, old, current, existing, following, previous, entire, main, single, right, left, given, actual, original, final, full, lower, upper, top, bottom, real, correct, wrong, default, usual, latest, newest, oldest, highest, lowest, resulting, remaining, relevant]
+  plain: [own, same, other, first, last, second, third, next, whole, only, new, old, current, existing, following, previous, entire, main, single, right, left, given, actual, original, final, full, lower, upper, top, bottom, real, correct, wrong, default, usual, latest, newest, oldest, highest, lowest, resulting, remaining, relevant]
   # Terms people used before 2022, each in two projects or more.
   established: [abstract contract, api contract, api surface, attack surface, auth guard, boarding gate, decentralized oracle, design contract, escrow contract, evm contract, external oracle, feature gate, free tier, function contract, helper contract, import guard, install contract, interface contract, management contract, message envelope, mutex guard, paid tier, parameter sweep, price oracle, provider contract, proxy contract, public contract, quality gate, registration contract, rental contract, security posture, service contract, smart contract, stack guard, storage contract, test harness, test oracle, token contract, type guard, upgradeable contract, verification contract]
+  # Nouns that add little to the word before them: "the endpoint surface".
+  padding: [surface, surfaces, machinery, posture, story]
+  # An adjective before the noun leaves nothing to keep.
+  full: ["{plain} {padding}", "*{adjective} {padding}", "the * surfaces"]
+  adjective: [ed, al, ic, ive, able, ible, ous, ary, ent, est, ful, less]
   # The work on a text, which its reader did not see.
   unseen-work: ["{past} {draft} of this {text}", "{past} {draft}s of this {text}", "this {text} {once} {worded}", "in this session", "{done} this session", "my first pass", "after the first draft", "in an earlier draft", "earlier in this conversation", "as you asked"]
   done: [added, built, changed, checked, confirmed, created, done, found, fixed, hit, landed, measured, merged, opened, read, run, shipped, tested, used, verified, written]
@@ -468,11 +473,55 @@ The fuzz job runs the **authoritative** `py_rapidfuzz` gate on each commit.
 ```
 
 ```md min-words=0
+Deploy the token with your own key before you call the smart contract.
+```
+
+## padding-noun
+
+An abstract noun after the word that says it all: "the endpoint surface" for
+"the endpoints". The reader looks for a second thing and there is none. The rule
+reports the first use of each such pair.
+
+`padding` lists the nouns. Terms in `established`, such as "the attack surface",
+pass.
+
+```sq
+(rule padding-noun
+  :message "\"{?noun}\" adds little to \"{?term}\"; write \"{?word}\" or its plural, or say what about it you mean"
+  :at @s
+  (row :table "padding" :value ?noun)
+  (file :prosewords (>= $min-words)
+    (sentence :words (> 5)
+      :prose #"(?:^|[^(\w])(?:[Tt]he|[Aa]n?|[Ii]ts|[Oo]ur|[Yy]our|[Ee]ach|[Ee]very|[Tt]his) (?<term>(?<word>[a-z]+(?:-[a-z]+)*) (?<noun>[a-z]+))(?:[.,;:!?)]|$| (?:is|are|was|were|has|have|had|can|cannot|could|will|would|does|do|did|must|should|may|might|but|so|then|never|also|still|already|itself|if|when|because|before|after|while|once|unless|until|and|or|to|in|on|at|with|by|from|for|that|which)\b)"
+      :prose (new ?term "established") :prose (not (phrase "full"))) @s))
+```
+
+### Matches
+
+```md min-words=0
+These two documents describe how login works and the endpoint surface.
+```
+
+```md min-words=0
+None of the pin machinery is dead, since one backend still calls it.
+```
+
+### Passes
+
+```md min-words=0
+These two documents describe how login works and which endpoints there are.
+```
+
+```md min-words=0
+Each open port adds to the attack surface of the server.
+```
+
+```md min-words=0
 Correct the stale claim about instrumentation that the fold surfaces.
 ```
 
 ```md min-words=0
-Deploy the token with your own key before you call the smart contract.
+Names that change at the prompt boundary leak without a designed surface.
 ```
 
 ## unseen-work
