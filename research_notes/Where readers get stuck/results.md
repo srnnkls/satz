@@ -2,7 +2,7 @@
 
 2027-01-02 (UTC). Can anything in the text show where a reader will not understand it? To test that, people have to have marked such places, in real documents and without knowing about the test.
 
-**Result: nothing measured in the text shows it.** That holds for sentence structure, the share of unnamed links, rare or new terms, and satz's rules. So I build no parser and add no rule.
+**Result: nothing measured in the text shows it.** That holds for sentence structure, the share of unnamed links, rare or new terms, and satz's rules. So I build no parser and add no rule. A model that reads the whole text was not tested here; that is the next step, in [Models of opaque language](../Models%20of%20opaque%20language/).
 
 ## The test set
 
@@ -50,7 +50,7 @@ Yes. Comments with a known cause in the text point at the right sentence:
 
 A model read 120 documents without the comments and picked the three least clear sentences in each. In 60 documents a person had got stuck. The model picked that sentence in 32% of them. In the other 60, where the comment was about something else, it picked the commented sentence in 33%. Chance gives 18%.
 
-So a model that understands the text does not find these places either. With 60 documents per group, a difference below about 17 points would stay hidden. One model read each document once.
+One model read each document once. With 60 documents per group, the test reliably shows only differences of about 25 points or more, so it is too small to rule out a weaker effect.
 
 ## AI-written documents
 
