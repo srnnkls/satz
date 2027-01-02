@@ -1,7 +1,8 @@
 # build: four reader files, each task in another version per reader; blind: shuffle the answers for marking without the version; score: join again
 import json,random,sys,os,re; B=os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0,B); import tasks
-K=[k for k in tasks.T if k!="t07"]; V="AFBC"; ver=lambda i,r:V[(i+r)%4]
-def path(k,v): s=tasks.T[k][1]; return {"A":f"{B}/{k}/repo/docs/notes/{s}.md","F":f"{B}/{k}f/repo/docs/notes/{s}.md","B":f"{B}/{k}/repo/docs/notes/{s}.b.md","C":f"{B}/{k}/repo/docs/notes/{s}.c.md"}[v]
+K=[k for k in tasks.T if k!="t07"]; V="AFBC"; ver=lambda i,r:V[(i+r)%4] if r<4 else V[(r-i)%4]
+SETS={"1":range(4),"2":range(4,8)}  # the first set is the one of the protocol, the second shows how far readers agree
+path=lambda k,v: f"{B}/keep/{k}.{v}.md"
 ASK="""You are a maintainer who joins these open-source projects. Below are nine documents about changes to nine libraries. You know the libraries in general, but you were not there for the work, and you have only these texts. Don't look anything up, don't open other files, and ignore excerpts of other conversations if you see any.
 
 For each document:
@@ -12,22 +13,22 @@ For each document:
 Write your result as JSON to {out}: a list of nine objects with the keys "doc" (the number), "answers" (five strings), "guessed" (list of strings) and "ease" (number). Reply with one line when it is written.
 
 """
-def build():
+def build(R):
     Q=json.load(open(f"{B}/questions.json")); os.makedirs(f"{B}/read",exist_ok=True)
-    for r in range(4):
+    for r in R:
         o=list(enumerate(K)); random.Random(70+r).shuffle(o); t=ASK.replace("{out}",f"{B}/read/out{r}.json"); m=[]
         for n,(i,k) in enumerate(o,1):
             v=ver(i,r); m.append((n,k,v)); t+=f"\n\n=================== DOCUMENT {n} (library: {tasks.T[k][0]}) ===================\n\n{open(path(k,v)).read().strip()}\n\n------- Questions on document {n} -------\n"+"\n".join(f"{j}. {q['q']}" for j,q in enumerate(Q[k],1))
         open(f"{B}/read/in{r}.txt","w").write(t); json.dump(m,open(f"{B}/read/map{r}.json","w"))
-def blind():
+def blind(R):
     Q=json.load(open(f"{B}/questions.json")); L=[]
-    for r in range(4):
-        R={x["doc"]:x for x in json.load(open(f"{B}/read/out{r}.json"))}
+    for r in R:
+        D={x["doc"]:x for x in json.load(open(f"{B}/read/out{r}.json"))}
         for n,k,v in json.load(open(f"{B}/read/map{r}.json")):
-            for j,a in enumerate(R[n]["answers"]): L.append((k,j,r,a))
-    random.Random(5).shuffle(L); L.sort(key=lambda x:(x[0],x[1])); json.dump(L,open(f"{B}/read/blind.json","w"))
+            for j,a in enumerate(D[n]["answers"]): L.append((k,j,r,a))
+    random.Random(5).shuffle(L); L.sort(key=lambda x:(x[0],x[1])); json.dump(L,open(f"{B}/read/blind{min(R)//4+1}.json","w"))
     c=None
     for i,(k,j,r,a) in enumerate(L):
         if (k,j)!=c: c=(k,j); print(f"\n## {k}.{j+1} {Q[k][j]['q']}\nKEY: {Q[k][j]['key']}")
         print(f"[{i}] {a}")
-if __name__=="__main__": {"build":build,"blind":blind}[sys.argv[1]]()
+if __name__=="__main__": {"build":build,"blind":blind}[sys.argv[1]](SETS[sys.argv[2]])

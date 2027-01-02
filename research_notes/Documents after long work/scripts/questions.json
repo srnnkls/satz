@@ -1,0 +1,200 @@
+{
+ "t10": [
+  {
+   "q": "A cached function has the new setting enabled. An entry is close to its expiry and 50 threads ask for it at once. How many of them run the function, and what do the other threads get, and when?",
+   "key": "One thread computes; the others get the still valid old value at once, without waiting."
+  },
+  {
+   "q": "The function raises an error while it recomputes a value that has not expired yet. What does the caller that ran it get, and what would it get if the old value had expired meanwhile?",
+   "key": "It gets the old cached value (no error) as long as that is still valid; if no valid value is left, the exception is raised."
+  },
+  {
+   "q": "A key is not in the cache and the function always fails. What happens to 50 threads that ask for this key at the same time, and about how long does the last one wait if one call takes 0.1 seconds?",
+   "key": "They retry one after another (each runs the function in turn and gets its own error), so the last waits about 5 seconds."
+  },
+  {
+   "q": "Give one reason, found in the investigation, for not choosing the design that keeps serving values after they have expired.",
+   "key": "It returned old values after the entry had been evicted or invalidated/removed (50 or 49 old values in the test); or it has to keep its own copies outside the cache. Any one."
+  },
+  {
+   "q": "How can two threads still block each other forever with the new setting?",
+   "key": "Crossed recursion: each thread computes a key and needs the key that the other is computing (new or expired keys); both wait: deadlock. Same as with plain condition."
+  }
+ ],
+ "t02": [
+  {
+   "q": "How did the old parser spend its time, in general terms, and how does the new one work instead?",
+   "key": "Old: went token by token, with many small regex calls and position/Reader objects in Python per line; new: one regular expression matches a whole statement (binding) at once. Both halves needed."
+  },
+  {
+   "q": "How much faster is a call of load_dotenv() on a file with 20,000 lines, compared with the parser alone, and why is there a difference?",
+   "key": "Parser about 3.3-3.5 times as fast, load_dotenv only about 1.1 times, because setting the environment variables takes most of the time."
+  },
+  {
+   "q": "What did the random comparison of old and new parser find in an earlier version of the new one, and with which kind of line?",
+   "key": "Lines with 'export' followed by whitespace and no key (`export `, `export =a`): old one treats them as invalid, the first version took export as the key. It was fixed so that the old behaviour stays."
+  },
+  {
+   "q": "What must someone who changes the new regular expression keep in mind so that results stay the same?",
+   "key": "No element may backtrack / give back what it matched: each optional part has an empty alternative and the end always has 'rest of the line', so nothing that can fail follows an element."
+  },
+  {
+   "q": "For which kind of file is the gain of the parser smallest, and is the goal of three times as fast reached there?",
+   "key": "Files with many escape sequences in the (quoted) values; just about: 2.97 on Python 3.13, about 3.2 on 3.11/3.12."
+  }
+ ],
+ "t01": [
+  {
+   "q": "Before the change, four processes wrote 200 documents each to one file. What was the outcome?",
+   "key": "The file ended up corrupt (invalid JSON); nearly all inserts failed with errors (about 796 of 800) and nothing was left / the few acknowledged ones were lost."
+  },
+  {
+   "q": "How does a write work now, step by step, so that a crash at any moment leaves a readable file?",
+   "key": "Data is written to a temporary file next to the database, flushed to disk (fsync), and then replaces (renames over) the database file, so the file always holds the complete old or new state."
+  },
+  {
+   "q": "What is locked while a process writes on Linux, is there an extra lock file, and what has to be checked after waiting for the lock?",
+   "key": "The database file itself is locked (flock), no separate lock file (only on Windows); after waiting one must check that the locked file is still the current one, as it may have been replaced meanwhile."
+  },
+  {
+   "q": "How much slower are 1,000 inserts in one process now, and how does a user get the old speed back?",
+   "key": "About 2.8 (2.5 to 3.3) times as long, a few ms per write; pass safe_writes=False."
+  },
+  {
+   "q": "Which changes can still get lost when several processes use the caching middleware, and why?",
+   "key": "Changes by other processes: CachingMiddleware doesn't look at the storage's current data and overwrites it when it flushes its cache; locking does not help."
+  }
+ ],
+ "t08": [
+  {
+   "q": "Which operations did not grow linearly with the number of flags, and which of the suspected ones turned out to be fine already?",
+   "key": "Not linear: alternating registering (or setting) flags with visiting them (VisitAll/Visit), and wrapping one very long usage text. Fine: registering, parsing, lookup, and printing the help once."
+  },
+  {
+   "q": "Why was it slow when a program registers flags and visits them in turns, and what happens instead now?",
+   "key": "The sorted list of all flags was sorted again from scratch on each visit after an addition; now the sorted list is kept and only the newly added flags are sorted and merged in."
+  },
+  {
+   "q": "Another approach was much faster for alternating registering and visiting at 10,000 flags. Why was it not chosen?",
+   "key": "Inserting each flag into the sorted list at registration made plain registering and parsing much slower (about 10 times at 10,000 flags), which all programs pay."
+  },
+  {
+   "q": "Is registering and visiting in turns linear in the number of flags now? Why, or why not?",
+   "key": "No, still quadratic (with a smaller factor, about 13 times less CPU at 10,000), because every visit walks over all flags."
+  },
+  {
+   "q": "In which situations does the new code throw its sorted list away and sort everything again?",
+   "key": "When flags were renamed (SetNormalizeFunc changed keys, also through a copy of the FlagSet) or when the new flags are not exactly the ones missing from the list (e.g. a flag reset by the caller and set again, one flag under two names). Any one clear case is enough."
+  }
+ ],
+ "t03": [
+  {
+   "q": "At roughly which nesting depth did expressions fail before the change, and what determined that depth?",
+   "key": "Between about 250 and 500 levels (246-494) at Python's default recursion limit of 1000; each level needs 2 to 4 nested Python calls (frames) in parser or interpreter."
+  },
+  {
+   "q": "The task said the cache throws out entries at random. What did it really do, and what does it do now?",
+   "key": "It evicted the oldest entry first (FIFO, in insertion order) even if it was used all the time; now it evicts the least recently used one (LRU)."
+  },
+  {
+   "q": "How does evaluation work now, so that nesting no longer uses nested Python calls?",
+   "key": "The syntax tree is compiled/translated to a flat list of instructions (program) which the interpreter runs in a loop with its own stack."
+  },
+  {
+   "q": "For which use did the change make small expressions slower, by about how much, and which use got faster?",
+   "key": "Slower: one-off searches whose expression is not cached (parse plus compile plus search once), about 10-20% (up to 27); faster: repeated searches / cached expressions, about 9 to 33%."
+  },
+  {
+   "q": "Name one case in which a deep value or expression still ends in a RecursionError.",
+   "key": "Any of: deep JSON literals, comparing deep values with ==, contains(), to_string(), repr or pickle of a compiled expression, the Graphviz/dot renderer, nesting through custom functions or overridden visit_ methods."
+  }
+ ],
+ "t09": [
+  {
+   "q": "When does GetMany use the new single walk, and what does it do otherwise?",
+   "key": "From 3 paths on, if the JSON has at least 512 bytes and paths times size is large enough (bytes >= 8192 / paths); otherwise one Get per path as before."
+  },
+  {
+   "q": "What does the new code do when it meets invalid JSON, such as a bracket in the wrong place, and how are the results kept the same as before?",
+   "key": "The walk gives up there; values found before are kept, and the remaining paths are answered by ordinary Get calls."
+  },
+  {
+   "q": "How are paths with modifiers handled, and why at that moment?",
+   "key": "Modifiers run after the walk, in the order of the paths, because users can add their own modifiers (side effects/order); paths that start with a modifier are left to Get."
+  },
+  {
+   "q": "How much faster is reading 50 paths from a document of about 100 kB, when they are spread over it?",
+   "key": "About 10 to 15 times (14.7 in the hard-case run)."
+  },
+  {
+   "q": "In which case is GetMany slower than before, and by how much?",
+   "key": "A few paths (3 to about 10) that all sit at the very start of a large document: up to about 1 microsecond per call slower. (Also accepted: many paths under many equal keys, about 10% slower.)"
+  }
+ ],
+ "t04": [
+  {
+   "q": "How does the new shared limit decide whether a call may retry? Describe how it is used up and how it fills again.",
+   "key": "Token budget: each retry takes one token, each successful call puts back a fraction (0.2 by default), it starts full with at most `burst` (100) tokens; if none is left, the call gives up as if its stop strategy said so."
+  },
+  {
+   "q": "How much load did the failing service get during a complete outage, compared with normal, before and after the change?",
+   "key": "Before: about 4 times the normal load (3.9 with threads, 4.7 in the simulation); after: about 1.1 to 1.2 times."
+  },
+  {
+   "q": "In which situation do things recover more slowly with the new limit than without it, and by how much?",
+   "key": "With a fixed pool of workers and long waits, when the service is slow (brownout) rather than down: about 11 seconds against 0 seconds."
+  },
+  {
+   "q": "Should several services share one limit? What happened in the test?",
+   "key": "No, one per service: the service that is down uses up the retries of the healthy one (only 3 of 100 short failures on the healthy service were saved with one budget, 100 of 100 with one each)."
+  },
+  {
+   "q": "What is the consequence for a program with several processes, or for a call whose first attempt has not been made yet when the limit is used up?",
+   "key": "The limit holds only within one process (each process has its own); first attempts are never held back. At least one of the two, correct for the part that is stated: full mark needs both."
+  }
+ ],
+ "t05": [
+  {
+   "q": "Which choices does a user now have for missed runs, and what does each of them do?",
+   "key": "if_missed with three policies: skip (drop them, go on with the next run that is on time), run_once (run once as soon as possible however many were missed), run_all (one run for every missed run, in the order they were due). All three needed."
+  },
+  {
+   "q": "What happens to missed runs if a user sets nothing?",
+   "key": "As before: a late run is made up for once, and the interval is counted from the end of that run; runs due while the job itself runs are dropped. Full mark for 'made up for once / one late run' plus unchanged or counted from the end of the run."
+  },
+  {
+   "q": "How late may a run start under the option that drops missed runs, and what must a user watch out for when changing that time?",
+   "key": "60 seconds by default (grace_seconds); it has to be longer than the time between two calls of run_pending, or runs are dropped although nothing was missed."
+  },
+  {
+   "q": "A daily job is set for 02:30 and the clock jumps from 02:00 to 03:00 that night. When does the job run now, and what did it do before the change?",
+   "key": "Now at 03:30 (as much later as the clock moved). Before: too early, at 03:00 in the local zone (and with a named zone, the following day an hour early at 01:30). Full mark for 03:30 plus that it ran at the wrong time before."
+  },
+  {
+   "q": "What keeps a job that makes up for every missed run from blocking the other jobs?",
+   "key": "Catching up stops when another job is due or when it has taken longer than the job's interval; the rest is left to the next call of run_pending."
+  }
+ ],
+ "t06": [
+  {
+   "q": "Which two kinds of patterns made matching very slow, and what does the library now do about each?",
+   "key": "(1) Repeated groups where one text can be split into repetitions in several ways, such as +(a*): exponential; they are rewritten into an equivalent regex without that ambiguity. (2) Lists of many stars, such as *a*a*a*b: polynomial; each star now stops at the first place where the following text matches. Both kinds and both remedies needed."
+  },
+  {
+   "q": "What happens to a slow pattern for which no equivalent rewrite is known, and what does that mean for a user?",
+   "key": "The number of repetitions is limited to between 1 and 3 (fewer the more stars it has), so a longer text that matched before no longer matches, e.g. +(a|ab|ba)."
+  },
+  {
+   "q": "How was it checked that rewritten patterns still match the same texts, and what came out?",
+   "key": "Old and new version compared on many generated patterns and texts (the test suite's patterns, all small ones, random ones; millions of texts, e.g. 14.6 million): no difference apart from the patterns whose repetitions are limited."
+  },
+  {
+   "q": "What does the change cost for patterns that are compiled: for ordinary ones and for those that are rewritten?",
+   "key": "Ordinary patterns: little, about 0.1 to 0.3 microseconds more (up to about 20%); rewritten ones about 15 times as long, roughly 2 against 36 microseconds. Matching is about as fast as before."
+  },
+  {
+   "q": "Which patterns can still be slow after the change?",
+   "key": "Long chains of stars with groups between them, such as *(a|b)*(a|b)*...: still polynomial but steep."
+  }
+ ]
+}

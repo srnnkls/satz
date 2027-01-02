@@ -74,7 +74,7 @@ So models of the same generation leave out links in project repositories (52%) a
 2. **The kind of text.** Notes and plans in private projects differ from proposals in ways the titles do not show.
 3. **The brief.** It supplied headings and key terms, so there was less to name.
 
-An experiment can separate them: the same model documents the same change once at the end of a long working session and once in a fresh session that gets only the facts.
+An experiment can separate them: the same model documents the same change once at the end of a long working session and once in a fresh session that gets only the facts. That was [done](../Documents%20after%20long%20work/results.md): both share the low number, so the long work is not the cause.
 
 ### What readers and editors say
 
@@ -109,4 +109,4 @@ Distillation is the known way down: a student with a fifth of the parameters los
 - A tree is a sound base for rules, and satz's query language already matches trees. It would replace many patterns over words.
 - It is not a shortcut to better rules. The best single number from it failed on the same brief, as the made-up noun pairs did.
 - Two rules have support from readers: a clause as object without "that", and a relative clause without "that". Both need a parser.
-- The experiment on working sessions comes before a parser. It decides whether the tree has to find a habit of style or a loss of context.
+- The experiment on working sessions comes before a parser. It decides whether the tree has to find a habit of style or a loss of context. Result: [neither showed up](../Documents%20after%20long%20work/results.md), and the parser is not built.
