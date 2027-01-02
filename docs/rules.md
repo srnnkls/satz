@@ -33,6 +33,7 @@ turns rules off and `enable` turns opt-in ones on.
 | `std/cohesion`, off by default | see [Cohesion](#cohesion) | `min-words` (300), a threshold per rule |
 | `std/clarity`, off by default | see [Clarity](#clarity); defines `packed`, `interrupted`, `packed-items`, `packed-cells`, `tailed`, `additive`, `bare`, `unnamed`, `hedged`, `eased`, `coloned`, `dashed`, `negated`, `denied`, `announced`, `semicoloned`, `bracketed`, `absolute`, `imaged` | `min-words` (300), a `max` for each rule on length or on a rate, `wordy`, `images` and `praise` tables, [phrase tables](#phrase-tables) |
 | `std/terms`, off by default | `unexplained-term`, `padding-noun`, `coined-terms`; defines `coined` | `min-words` (300), `min-places` (2) and `max` (1) for `coined-terms`, `abstract`, `alone` and `established` tables, [phrase tables](#phrase-tables) |
+| `std/opacity`, off by default | `opaque-phrase`, see [Opaque phrases](#opaque-phrases) | `min-score` (0.5) |
 | `std/document`, off by default | see [Document](#document) | `min-words` (300), `max` for `bare-section` and `split-heading`, `plain` table |
 | `std/grammar`, off by default | see [Grammar](#grammar); defines `acting`, `consequence`, `absent`, `unmet`, `joined`, `unchanging` | `min-words` (300), `min-places` (2), a `max` for each habit, `act`, `person`, `det`, `takes`, `unchanging` and `familiar` tables |
 | `std/typeset`, off by default | see [Typeset](#typeset) | `caps-words` table |
@@ -449,6 +450,22 @@ can't stand alone, most of all after a name in code:
 [Docker](https://github.com/docker/docs/commit/113d8e7a67) turned "the `join` pulls
 several images" into "the `join` command pulls several images". No rule looks for
 this, since most names without a noun are clear, as in "a `TypeError` is raised".
+
+## Opaque phrases
+
+`opaque-phrase` in `std/opacity` looks for phrases that leave a reader asking what
+is meant: "the seam scan", "a calm reading surface", "toy-consistency defaults". The
+rules in [Terms](#terms) look at 34 nouns. This rule looks at every word, with a
+[model](lint.md#opaque-phrases) that learned from marked documents which phrases
+readers stumble over. It needs `[lint.opacity]` and a model directory.
+
+Say what the thing is, or name the thing itself. Names your readers know pass with a
+higher `min-score` or an exception:
+
+```toml
+[lint.config.opaque-phrase]
+min-score = 0.7
+```
 
 ## Document
 

@@ -41,6 +41,7 @@ use self::metric::Metric;
 use self::pattern::{Check, Negation, Operand, Pattern, Relate};
 use self::sort::SortKey;
 use crate::edit::{Action, Change};
+use crate::opacity::OPAQUE;
 use crate::similarity::{Embed, EmbedError, EmbeddingError};
 use crate::template;
 use crate::tree::{NodeId, NodeRef, Position, Tree};
@@ -49,7 +50,7 @@ use crate::tree::{NodeId, NodeRef, Position, Tree};
 pub const CORPUS: &str = "corpus";
 
 /// The node types only prose trees hold.
-const PROSE_TYPES: [&str; 3] = ["sentence", "emphasis", "strong"];
+const PROSE_TYPES: [&str; 4] = ["sentence", "emphasis", "strong", OPAQUE];
 
 /// The keys only prose trees fill.
 const PROSE_KEYS: [&str; 4] = ["prose", "prosewords", "lead", "carry"];
@@ -60,17 +61,26 @@ const TEXT_KEYS: [&str; 10] = [
 ];
 
 /// Keys compared as numbers.
-const NUMERIC_KEYS: [&str; 6] = ["level", "words", "lines", "chars", "prosewords", "carry"];
+const NUMERIC_KEYS: [&str; 7] = [
+    "level",
+    "words",
+    "lines",
+    "chars",
+    "prosewords",
+    "carry",
+    "score",
+];
 
 /// Types that accept any key.
 const OPEN_TYPES: [&str; 3] = ["_", "directive", "frontmatter"];
 
-const CORE_TYPES: [(&str, &[&str]); 21] = [
+const CORE_TYPES: [(&str, &[&str]); 22] = [
     ("file", &["path", "prosewords"]),
     ("section", &["id", "title", "level", "prosewords"]),
     ("heading", &["level", "prose", "prosewords"]),
     ("paragraph", &["prose", "prosewords"]),
     ("sentence", &["index", "prose", "prosewords", "carry"]),
+    (OPAQUE, &["prose", "score"]),
     ("emphasis", &["lead", "prose", "prosewords"]),
     ("strong", &["lead", "prose", "prosewords"]),
     ("list", &["ordered", "prosewords"]),
@@ -678,8 +688,15 @@ impl Query {
         self.semantic
     }
 
+    /// Whether the query reads `opaque` nodes, which only
+    /// [`annotate`](crate::opacity::annotate) adds to a tree.
+    #[must_use]
+    pub fn reads_opacity(&self) -> bool {
+        self.reaches(&|pattern: &Pattern| pattern.kind.as_deref() == Some(OPAQUE))
+    }
+
     /// Whether the query reads what only prose trees hold: a `sentence`,
-    /// `emphasis` or `strong` node, a `:prose`, `:prosewords`, `:lead`,
+    /// `emphasis`, `strong` or `opaque` node, a `:prose`, `:prosewords`, `:lead`,
     /// `:carry` or defined key, or an aggregate of one.
     #[must_use]
     pub fn prose(&self) -> bool {

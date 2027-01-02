@@ -24,8 +24,8 @@ impl Plan {
     /// message, without repeats; a finding keeps the fixes of its repeats.
     ///
     /// A rule's own params and data override the environment's. Rules
-    /// comparing texts under a semantic model run only when the settings
-    /// enable them, and findings in a file whose frontmatter names the rule
+    /// comparing texts under a semantic model and rules reading `opaque`
+    /// nodes run only when the settings enable them, and findings in a file whose frontmatter names the rule
     /// under the disable key are dropped. Within one module, a finding
     /// scored by cosine is dropped where a finding scored by jaccard or
     /// containment points at the same place, so a semantic rule reports
@@ -124,7 +124,9 @@ impl Plan {
         let mut found = Vec::new();
         for clause in &compiled.clauses {
             let query = &clause.rule.query;
-            if query.is_semantic() && !self.semantic || query.impossible(environment) {
+            let without_model =
+                query.is_semantic() && !self.semantic || query.reads_opacity() && !self.opacity;
+            if without_model || query.impossible(environment) {
                 continue;
             }
             if let Some(name) = clause

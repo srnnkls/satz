@@ -21,7 +21,7 @@ clap.workspace = true
 ignore.workspace = true
 serde.workspace = true
 serde_json.workspace = true
-satz = { path = "../satz", version = "0.3.3", features = ["semantic", "prose"] }
+satz = { path = "../satz", version = "0.3.3", features = ["semantic", "prose", "opacity"] }
 toml.workspace = true
 
 [lints]

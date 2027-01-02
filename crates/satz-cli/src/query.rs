@@ -81,7 +81,10 @@ pub(crate) fn run(args: &Args, config: &Source, out: &mut impl Write) -> Result<
     let query = modules
         .query(&args.pattern, args.sort.as_deref())
         .map_err(|error| Failure::explain(&args.pattern, &error))?;
-    let trees = input::read(&args.paths, &input::frontends(query.prose())?)?;
+    let mut trees = input::read(&args.paths, &input::frontends(query.prose())?)?;
+    if query.reads_opacity() {
+        lint::annotate(&mut trees, config.load()?.opacity.as_deref())?;
+    }
     let mut environment = Environment::new(SystemTime::now());
     if query.is_semantic() {
         let dir = match &args.model {

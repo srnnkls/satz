@@ -145,7 +145,7 @@ Files other than Markdown hold paragraphs separated by blank lines.
 
 ### Prose
 
-A query that names a `sentence`, `emphasis` or `strong` node, a `:prose`,
+A query that names a `sentence`, `emphasis`, `strong` or `opaque` node, a `:prose`,
 `:prosewords`, `:lead`, `:carry` or [defined](#defined-keys) key, or a `rate` reads prose
 trees, which hold what a reader reads:
 
@@ -153,6 +153,7 @@ trees, which hold what a reader reads:
 |---|---|
 | `sentence` | `:index`, from 0 within its paragraph; `:carry` |
 | `emphasis`, `strong` | `:lead`, `true` when the span opens its paragraph, heading or cell |
+| `opaque` | `:score`, from 0 to 1; only with a [model that marks opaque phrases](lint.md#opaque-phrases) |
 
 - Every paragraph, in a quote, an item or a directive too, holds its
   sentences, and each sentence the inline nodes it contains whole. A bold or

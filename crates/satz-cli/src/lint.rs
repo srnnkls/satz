@@ -26,7 +26,7 @@ use satz::lint::{
 };
 use satz::markdown::Markdown;
 use satz::query::{Environment, Value};
-use satz::{Frontend, Frontends, Origin};
+use satz::{Frontend, Frontends, Origin, Tree};
 use serde::{Serialize, Serializer};
 
 use crate::config::{self, Source};
@@ -81,6 +81,7 @@ pub(crate) fn run(args: &Args, source: &Source, out: &mut impl Write) -> Result<
     let config::Config {
         mut settings,
         model,
+        opacity,
     } = source.load()?;
     for id in &args.disable {
         let id = RuleId::new(id.as_str()).map_err(|error| Failure::chain(&error))?;
@@ -106,7 +107,10 @@ pub(crate) fn run(args: &Args, source: &Source, out: &mut impl Write) -> Result<
     let mut corpus = Corpus::new(input::parse(&sources, &frontends), environment)
         .map_err(|error| Failure::chain(&error))?;
     if plan.reads_prose(&Selection::All) {
-        let trees = input::parse(&sources, &input::frontends(true)?);
+        let mut trees = input::parse(&sources, &input::frontends(true)?);
+        if plan.reads_opacity(&Selection::All) {
+            annotate(&mut trees, opacity.as_deref())?;
+        }
         corpus = corpus
             .with_prose(trees)
             .map_err(|error| Failure::chain(&error))?;
@@ -208,6 +212,18 @@ fn environment(semantic: bool, dir: Option<&Path>) -> Result<Environment, Failur
         environment.embed = Some(Arc::new(config::model(dir)?));
     }
     Ok(environment)
+}
+
+/// Adds the phrases to `trees` that the model in `dir` marks as opaque.
+pub(crate) fn annotate(trees: &mut [Tree], dir: Option<&Path>) -> Result<(), Failure> {
+    let dir = dir.ok_or_else(|| {
+        Failure::new("opaque phrases need a model that marks them; set [lint.opacity] model_path")
+    })?;
+    let model = config::opacity(dir)?;
+    for tree in trees {
+        satz::opacity::annotate(tree, &model).map_err(|error| Failure::chain(&error))?;
+    }
+    Ok(())
 }
 
 /// The module layers that exist: the user's, then the project's.

@@ -189,13 +189,65 @@
 //! and rules read them; a lint corpus takes the prose trees of its files
 //! through [`lint::Corpus::with_prose`], and the std modules `std/prose`,
 //! `std/prose-semantic`, `std/cohesion`, `std/clarity`, `std/terms`,
-//! `std/typeset` and `std/ai-text` load, off until [`lint::Settings::enable`] names them.
+//! `std/opacity`, `std/typeset` and `std/ai-text` load, off until
+//! [`lint::Settings::enable`] names them.
+//!
+//! # Opaque phrases
+//!
+//! An [`opacity::Opacity`] marks the phrases of a text that leave a reader
+//! asking what is meant, and [`opacity::annotate`] adds them to a tree as
+//! `opaque` nodes, which queries and the `opaque-phrase` rule read. With the
+//! `opacity` feature, `opacity::Encoder` runs a transformer from a local
+//! directory; any other model implements the trait:
+//!
+//! ```
+//! use std::sync::Arc;
+//! use std::time::SystemTime;
+//!
+//! use satz::Frontend;
+//! use satz::markdown::Markdown;
+//! use satz::opacity::{Confidence, Mark, Opacity, OpacityError, annotate};
+//! use satz::query::{Environment, Query, Schema};
+//! use satz::tree::Source;
+//!
+//! /// Marks every "seam".
+//! #[derive(Debug)]
+//! struct Seams(Confidence);
+//!
+//! impl Opacity for Seams {
+//!     fn model(&self) -> &str {
+//!         "seams"
+//!     }
+//!
+//!     fn marks(&self, text: &str) -> Result<Vec<Mark>, OpacityError> {
+//!         Ok(text
+//!             .match_indices("seam")
+//!             .map(|(start, seam)| Mark {
+//!                 span: start..start + seam.len(),
+//!                 confidence: self.0,
+//!             })
+//!             .collect())
+//!     }
+//! }
+//!
+//! # fn main() -> Result<(), Box<dyn std::error::Error>> {
+//! let source = Source::new("a.md", "# Plan\n\nThe seam binds here.\n");
+//! let mut tree = Markdown::new().parse(&Arc::new(source));
+//! let model = Seams(Confidence::new(0.9).ok_or("out of range")?);
+//! annotate(&mut tree, &model)?;
+//! let query = Query::read("(paragraph (opaque :score (> 0.5)) @o)", &Schema::core(), None)?;
+//! let environment = Environment::new(SystemTime::now());
+//! assert_eq!(query.run(&tree, &environment)?.len(), 1);
+//! # Ok(())
+//! # }
+//! ```
 #![forbid(unsafe_code)]
 
 pub mod edit;
 pub mod frontend;
 pub mod lint;
 pub mod markdown;
+pub mod opacity;
 pub mod plain;
 mod prose;
 pub mod query;

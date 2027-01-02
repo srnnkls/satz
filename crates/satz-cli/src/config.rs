@@ -1,5 +1,5 @@
 //! `satz.toml`: the `[lint]` table, read into [`Settings`] and the
-//! semantic model's directory.
+//! models' directories.
 
 #![expect(
     clippy::disallowed_methods,
@@ -13,6 +13,7 @@ use std::io;
 use std::path::{Path, PathBuf};
 
 use satz::lint::{InlineRule, RuleConfig, RuleId, Settings, Severity};
+use satz::opacity::Encoder;
 use satz::query::{Table, Value};
 use satz::similarity::Model2Vec;
 use serde::Deserialize;
@@ -29,6 +30,8 @@ pub(crate) struct Config {
     /// `[lint.semantic] model_path`, resolved against the config file's
     /// directory.
     pub(crate) model: Option<PathBuf>,
+    /// `[lint.opacity] model_path`, resolved likewise.
+    pub(crate) opacity: Option<PathBuf>,
 }
 
 /// Where the config comes from: the file `--config` names, which must exist,
@@ -54,8 +57,11 @@ impl Source {
             Err(error) => return Err(Failure::from(error).context(path.display())),
         };
         let mut config = parse(&text).map_err(|failure| failure.context(path.display()))?;
-        if let Some(model) = &mut config.model {
-            let dir = path.parent().unwrap_or(Path::new(""));
+        let dir = path.parent().unwrap_or(Path::new(""));
+        for model in [&mut config.model, &mut config.opacity]
+            .into_iter()
+            .flatten()
+        {
             *model = resolve(model, dir, |name| env::var(name).ok(), env::home_dir());
         }
         Ok(config)
@@ -71,6 +77,17 @@ pub(crate) fn model(dir: &Path) -> Result<Model2Vec, Failure> {
         )));
     }
     Model2Vec::load(dir).map_err(|error| Failure::chain(&error))
+}
+
+/// The model in `dir` that marks opaque phrases.
+pub(crate) fn opacity(dir: &Path) -> Result<Encoder, Failure> {
+    if !dir.is_dir() {
+        return Err(Failure::new(format!(
+            "opacity model {}: no such directory",
+            dir.display()
+        )));
+    }
+    Encoder::load(dir).map_err(|error| Failure::chain(&error))
 }
 
 /// `path` with `$VAR` and `${VAR}` expanded, an unset variable as empty
@@ -130,7 +147,8 @@ struct Lint {
     disable: Vec<String>,
     enable: Vec<String>,
     disable_key: Option<String>,
-    semantic: SemanticTable,
+    semantic: ModelTable,
+    opacity: ModelTable,
 }
 
 #[derive(Debug, Deserialize)]
@@ -150,7 +168,7 @@ struct Rule {
 
 #[derive(Debug, Default, Deserialize)]
 #[serde(default, deny_unknown_fields)]
-struct SemanticTable {
+struct ModelTable {
     enabled: bool,
     model_path: Option<PathBuf>,
 }
@@ -183,9 +201,11 @@ fn parse(text: &str) -> Result<Config, Failure> {
         settings.disable_key = key;
     }
     settings.semantic = lint.semantic.enabled;
+    settings.opacity = lint.opacity.enabled;
     Ok(Config {
         settings,
         model: lint.semantic.model_path,
+        opacity: lint.opacity.model_path,
     })
 }
 
@@ -349,7 +369,15 @@ mod tests {
     fn defaults_without_lint_table() {
         let config = parse("").unwrap();
         assert_eq!(config.settings.disable_key, "satz.lint.disable");
-        assert!(!config.settings.semantic);
+        assert!(!config.settings.semantic && !config.settings.opacity);
+        assert_eq!((config.model, config.opacity), (None, None));
+    }
+
+    #[test]
+    fn the_opacity_model_is_set_apart_from_the_semantic_one() {
+        let config = parse("[lint.opacity]\nenabled = true\nmodel_path = \"m\"\n").unwrap();
+        assert!(config.settings.opacity && !config.settings.semantic);
+        assert_eq!(config.opacity.as_deref(), Some(Path::new("m")));
         assert_eq!(config.model, None);
     }
 

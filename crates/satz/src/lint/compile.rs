@@ -92,6 +92,15 @@ impl Plan {
                     rule: group.id.clone(),
                 });
             }
+            if group.default_off
+                && group.opacity()
+                && !settings.opacity
+                && !disabled.contains(&group.id)
+            {
+                return Err(CompileError::OpacityDisabled {
+                    rule: group.id.clone(),
+                });
+            }
         }
         let mut examples = Vec::new();
         for group in &groups {
@@ -115,6 +124,7 @@ impl Plan {
             disabled,
             disable_key: settings.disable_key.clone(),
             semantic: settings.semantic,
+            opacity: settings.opacity,
         })
     }
 }
@@ -143,6 +153,7 @@ fn known<'a>(
         if !profiles.contains_key(name) && !groups.iter().any(|group| group.named(name)) {
             let mut names: Vec<&str> = groups.iter().map(|g| g.id.as_str()).collect();
             names.extend(groups.iter().map(|g| g.module.as_str()));
+            names.dedup();
             names.extend(profiles.keys().map(String::as_str));
             return Err(CompileError::UnknownEnable {
                 name: name.clone(),
@@ -219,12 +230,19 @@ impl Group {
             severity: self.clauses[0].rule.severity,
             meta: self.meta.clone(),
             prose: self.prose(),
+            opacity: self.opacity(),
             default_off: self.default_off,
         }
     }
 
     fn prose(&self) -> bool {
         self.clauses.iter().any(|clause| clause.rule.query.prose())
+    }
+
+    fn opacity(&self) -> bool {
+        self.clauses
+            .iter()
+            .any(|clause| clause.rule.query.reads_opacity())
     }
 
     /// Rejects a rule that reads prose and follows a relation.

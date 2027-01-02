@@ -1489,3 +1489,22 @@ fn an_enabled_semantic_rule_needs_semantic_settings() {
         "{error}"
     );
 }
+
+#[test]
+fn an_enabled_rule_on_opaque_phrases_needs_opacity_settings() {
+    let rule = "---\ndefault: off\n---\n\n## vague\n\n```sq\n(rule vague :message \"{?p}\" (opaque :prose ?p :score (> 0.5)) @o)\n```\n";
+    let enabled = |opacity| Settings {
+        enable: BTreeSet::from(["vague".to_owned()]),
+        opacity,
+        ..Settings::default()
+    };
+    let error = compile(vec![module("vague.md", rule)], enabled(false)).unwrap_err();
+    assert!(
+        matches!(error, CompileError::OpacityDisabled { .. }),
+        "{error}"
+    );
+    let plan = compile(vec![module("vague.md", rule)], enabled(true)).unwrap();
+    assert!(plan.reads_opacity(&Selection::All) && plan.reads_prose(&Selection::All));
+    let off = compile(vec![module("vague.md", rule)], Settings::default()).unwrap();
+    assert!(!off.reads_opacity(&Selection::All));
+}

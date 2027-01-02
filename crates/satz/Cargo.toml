@@ -11,14 +11,18 @@ authors.workspace = true
 [features]
 semantic = ["dep:model2vec-rs"]
 prose = ["dep:sentencex"]
+opacity = ["dep:rten", "dep:rten-tensor", "dep:tokenizers"]
 
 [dependencies]
 markdown-it-rs.workspace = true
 model2vec-rs = { workspace = true, optional = true }
 regex.workspace = true
+rten = { workspace = true, optional = true }
+rten-tensor = { workspace = true, optional = true }
 saphyr-parser.workspace = true
 sentencex = { workspace = true, optional = true }
 thiserror.workspace = true
+tokenizers = { workspace = true, optional = true }
 unicode-properties.workspace = true
 
 [dev-dependencies]

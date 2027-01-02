@@ -494,6 +494,9 @@ pub struct Settings {
     /// Whether rules comparing texts under a semantic model run; the
     /// caller loads the model into [`Environment::embed`].
     pub semantic: bool,
+    /// Whether rules reading `opaque` nodes run; the caller adds those nodes
+    /// with [`annotate`](crate::opacity::annotate).
+    pub opacity: bool,
 }
 
 impl Default for Settings {
@@ -506,6 +509,7 @@ impl Default for Settings {
             enable: BTreeSet::new(),
             disable_key: "satz.lint.disable".to_owned(),
             semantic: false,
+            opacity: false,
         }
     }
 }
@@ -615,6 +619,9 @@ pub struct RuleMeta {
     /// Whether the rule reads what only prose trees hold, and so runs over
     /// [`Corpus::prose`].
     pub prose: bool,
+    /// Whether the rule reads the phrases a model marks as opaque, which the
+    /// caller adds to the trees with [`annotate`](crate::opacity::annotate).
+    pub opacity: bool,
     /// Whether its module is off by default, so the rule runs only when
     /// [`Settings::enable`] names it or its module.
     pub default_off: bool,
@@ -847,6 +854,13 @@ pub enum CompileError {
         /// The rule.
         rule: RuleId,
     },
+    /// An enabled rule reads the phrases a model marks as opaque, and the
+    /// settings leave that model off.
+    #[error("rule {rule} reads what a model marks as opaque; enable [lint.opacity]")]
+    OpacityDisabled {
+        /// The rule.
+        rule: RuleId,
+    },
     /// Settings configure or disable a rule no module defines.
     #[error("no rule {rule}; {hint}")]
     UnknownRule {
@@ -927,6 +941,7 @@ pub struct Plan {
     disabled: BTreeSet<RuleId>,
     disable_key: String,
     semantic: bool,
+    opacity: bool,
 }
 
 impl Plan {
@@ -949,6 +964,19 @@ impl Plan {
         self.rules.iter().any(|rule| {
             rule.prose && !self.disabled.contains(&rule.id) && rules.includes(rule.id.as_str())
         })
+    }
+
+    /// Whether a rule [`Plan::run`] would run under `rules` reads `opaque`
+    /// nodes, so the corpus's prose trees need
+    /// [`annotate`](crate::opacity::annotate).
+    #[must_use]
+    pub fn reads_opacity(&self, rules: &Selection) -> bool {
+        self.opacity
+            && self.rules.iter().any(|rule| {
+                rule.opacity
+                    && !self.disabled.contains(&rule.id)
+                    && rules.includes(rule.id.as_str())
+            })
     }
 }
 

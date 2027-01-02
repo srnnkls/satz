@@ -111,6 +111,8 @@ docs/deploy.md:11:10: warning [outdated-reference] "runbook" is marked outdated;
 - `[[lint.rules]]` declares a rule inline; see [Inline rules](#inline-rules).
 - `disable_key` names the frontmatter key a file turns rules off with; see
   [Turning rules off](#turning-rules-off).
+- `[lint.opacity]` names the model that marks opaque phrases; see
+  [Opaque phrases](#opaque-phrases).
 - `[lint.semantic]` enables the semantic rules; see
   [Similarity](#similarity).
 
@@ -307,9 +309,10 @@ A module with `default: off` in its frontmatter loads with the others, so
 its rule ids are taken and `[lint.config.<id>]` and `disable` resolve them,
 but its rules run only when `enable` names the module, the rule or a folder
 the module is in: `team` turns on `team/headings` and `team/links`. An
-unknown name is an error that suggests the nearest, and enabling a rule that
-compares texts under the semantic model needs `[lint.semantic]`. `satz lint
-test` runs the examples of every module, opt-in ones included.
+unknown name is an error that suggests the nearest. Enabling a rule that
+compares texts under the semantic model needs `[lint.semantic]`, and one that
+reads opaque phrases needs `[lint.opacity]`. `satz lint test` runs the examples
+of every module, opt-in ones included.
 
 ### Profiles
 
@@ -540,6 +543,39 @@ EOF
 ```console
 $ satz lint docs/review.md
 docs/review.md:7:1: warning [similar-content] paragraph has 36.8% word-shingle jaccard with docs/review.md:3; shared phrases: changed function and; context to reproduce; enough context to; every changed function; function and report
+```
+
+## Opaque phrases
+
+`opaque-phrase` reports phrases that leave a reader asking what is meant. A
+model finds them, and satz runs it locally:
+
+```toml
+[lint]
+enable = ["std/opacity"]
+
+[lint.opacity]
+enabled = true
+model_path = "/path/to/model"
+
+[lint.config.opaque-phrase]
+min-score = 0.7    # how sure the model must be, from 0.5 to 1
+```
+
+`model_path` names a directory with two files. `model.onnx` takes `input_ids`
+and `attention_mask` and returns `scores`, one number for each token, where a
+number above 0 marks the token. `tokenizer.json` is the model's
+[tokenizer](https://github.com/huggingface/tokenizers), which must have the
+tokens `[CLS]` and `[SEP]`. Paths expand and resolve as they do for
+[`[lint.semantic]`](#similarity). satz downloads no models.
+
+The model reads the file without frontmatter, code blocks, tables and images, in
+pieces of 512 tokens. satz joins the marked words into phrases and adds each to
+the [prose tree](query.md#prose) as an `opaque` node with its `:prose` and its
+`:score`. Your own rules and `satz query` can read these nodes:
+
+```sq
+(sentence (opaque :score (>= 0.9)) @o)
 ```
 
 ## JSON output

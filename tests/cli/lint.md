@@ -133,7 +133,7 @@ An unknown key, an unknown rule and semantic rules without a model are config er
 
 ```scrut
 $ printf '[lint]\nstage = "source"\n' > satz.toml && satz lint docs 2>&1 | tail -1
-unknown field `stage`, expected one of `rules`, `config`, `data`, `disable`, `enable`, `disable_key`, `semantic`
+unknown field `stage`, expected one of `rules`, `config`, `data`, `disable`, `enable`, `disable_key`, `semantic`, `opacity`
 ```
 
 ```scrut
@@ -164,6 +164,26 @@ satz: semantic model conf/models/potion: no such directory
 ```scrut
 $ printf '[lint.semantic]\nenabled = true\nmodel_path = "$HOME/models/potion"\n' > satz.toml && satz lint docs 2>&1 | sed "s#$HOME#HOME#"
 satz: semantic model HOME/models/potion: no such directory
+```
+
+A rule on opaque phrases needs the model that marks them: switched on, named, and there.
+
+```scrut
+$ printf '[lint]\nenable = ["std/opacity"]\n' > satz.toml && satz lint docs 2>&1
+satz: rule opaque-phrase reads what a model marks as opaque; enable [lint.opacity]
+[2]
+```
+
+```scrut
+$ printf '[lint]\nenable = ["std/opacity"]\n[lint.opacity]\nenabled = true\n' > satz.toml && satz lint docs 2>&1
+satz: opaque phrases need a model that marks them; set [lint.opacity] model_path
+[2]
+```
+
+```scrut
+$ printf '[lint]\nenable = ["std/opacity"]\n[lint.opacity]\nenabled = true\nmodel_path = "models/opaque"\n' > satz.toml && satz lint docs 2>&1
+satz: opacity model models/opaque: no such directory
+[2]
 ```
 
 An inline rule whose query does not read points into its query.
