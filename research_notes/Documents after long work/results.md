@@ -4,6 +4,8 @@ Run on 2027-01-01 and 2027-01-02 (UTC) by the [protocol](protocol.md). Nine task
 
 **Decision: the parser is not built.** Neither of its two conditions holds.
 
+**What this cannot say:** the documents written for it hardly have the problem that the parser was meant to find, so they do not show whether it would help on texts that do. A later test uses real documents in which [readers got stuck](../Where%20readers%20get%20stuck/results.md). Unnamed links do not show those places either.
+
 ## The limits set in advance
 
 | Limit | Result | Met |
