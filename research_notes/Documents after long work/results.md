@@ -59,7 +59,7 @@ Left are the request ("for the project", with topics and a length, against notes
 
 - No parser, no sentence nodes in `sq`, and no rules for a missing "that" or "which".
 - Of the 37 findings left in version C, 15 are from `absolute-word`, 10 from `unchanged-state` and 6 from `unmet-noun`. The sessions changed most places that `absolute-word` reports (44 of 59) and hardly any of the other two (6 of 22).
-- "Every five minutes" is no absolute claim, and `absolute-word` should not count it.
+- "Every five minutes" is no absolute claim, and `absolute-word` no longer counts it. That removes 3% of its findings on documents of Claude 5.5 (3,098 to 3,018 in 400 files) and 4% on human ones (75 to 72).
 - `std/terms` is silent on all 36 documents. It neither disturbs nor helps here.
 
 ## Deviations

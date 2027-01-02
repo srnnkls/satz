@@ -346,10 +346,13 @@ The importer skips drafts, which have no total yet, and logs their numbers. The 
 "Every", "never", "nothing", "exactly" and their relatives, in a file that uses
 them more often than 95 of 100 human documents. Such a word is right where
 an exception would break something. Elsewhere it adds weight and no
-information. The words are in the `absolutes` table.
+information. The words are in the `absolutes` table. "Every five minutes" is an
+interval and does not count.
 
 ```sq
-(define (absolute) (sentence :prose (phrase "absolutes")))
+(define (absolute) (sentence
+  :prose (phrase "absolutes")
+  :prose (not #"(?i)\bevery (?:(?:\d[\d.,]*|few|other|two|three|four|five|six|eight|ten|twelve|fifteen|twenty|thirty|sixty) )?(?:ms|s|milliseconds?|seconds?|minutes?|hours?|days?|nights?|weeks?|months?|quarters?|years?)\b")))
 (rule absolute-word
   :message "{@r.1} sentences per 1,000 words here say every, never, nothing or exactly; keep the word only where an exception would matter"
   :at @s
@@ -367,6 +370,10 @@ Every setting lives in exactly one file, and nothing else reads it.
 
 ```md min-words=0 max=0
 The settings live in one file, which only the server reads.
+```
+
+```md min-words=0 max=0
+The worker asks for new jobs every five minutes, and the cache is emptied every night.
 ```
 
 ## stock-image

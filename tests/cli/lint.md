@@ -191,7 +191,7 @@ satz: other.toml: no such file or directory
 
 ```scrut
 $ : > satz.toml && satz lint test
-232 lint examples passed
+233 lint examples passed
 ```
 
 ## Module layers
@@ -238,7 +238,7 @@ docs/build.md:3:1: warning [no-todo] resolve the TODO
 
 ```scrut
 $ satz lint test
-234 lint examples passed
+235 lint examples passed
 ```
 
 ## Fixes
@@ -403,7 +403,7 @@ $ rm -r .satz/lint/team
 
 ```scrut
 $ satz lint test
-235 lint examples passed
+236 lint examples passed
 ```
 
 ## Stdin
