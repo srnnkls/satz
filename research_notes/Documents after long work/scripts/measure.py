@@ -15,13 +15,19 @@ def words(path): t=re.sub(r"(?ms)^ *(```|~~~).*?^ *\1","",open(path).read()); re
 class Rule(enum.StrEnum):
     UNEXPLAINED="unexplained-term"; PADDING="padding-noun"; COINED="coined-terms"
 @dataclasses.dataclass(frozen=True,slots=True)
+class Location:
+    path:str; line:int; column:int
+@dataclasses.dataclass(frozen=True,slots=True)
 class Finding:
-    "one entry of `satz lint --format json`; an unknown or missing key is an error"
-    path:str; line:int; column:int; severity:str; rule:str; message:str
+    "one entry of `satz lint --format json` (`Record` in crates/satz-cli/src/lint.rs); an unknown or missing key is an error"
+    path:str; line:int; column:int; severity:str; rule:str; message:str; related:tuple[Location,...]=()
+    similarity:float|None=None; method:str|None=None; shared_phrases:tuple[str,...]=(); model:str|None=None; values:dict[str,object]=dataclasses.field(default_factory=dict)
+    @classmethod
+    def read(cls,x): return cls(**{**x,"related":tuple(Location(**r) for r in x.get("related",()))})
 def lint(path,module):
     r=subprocess.run([os.environ["SATZ"],"lint",os.path.abspath(path),"--enable",module,"--format","json"],capture_output=True,text=True,cwd=os.environ["EMPTY"])
     if r.returncode not in(0,1) or r.stderr: raise RuntimeError(r.stderr or f"satz exited with {r.returncode}")
-    return [Finding(**x) for x in json.loads(r.stdout)]
+    return [Finding.read(x) for x in json.loads(r.stdout)]
 def one(path):
     S=tree(path); u,n,c=links(S); p,o=Z.comp(S); w=words(path); T=sum(f.rule in set(Rule) for f in lint(path,"std/terms")); return dict(path=path,words=w,sentences=len(S),unnamed=u,links=n,kinds=dict(c),pairs=p,pairlist=sorted(" ".join(x) for x in o),terms=1000*T/w)
 W.init()
